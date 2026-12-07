@@ -173,7 +173,9 @@ Pin 3/4 naming is from this board's side: the other device's TX goes to pin 3.
 ## Layout
 
 `scripts/pcb/place_v1.py` made the starting layout (2026-12-07): 57 x 45 mm, two layers, a GND
-pour on each side, M3 holes in the corners (board-only footprints).
+pour on each side, M3 holes in the corners (board-only footprints). The top edge was later moved
+up 2 mm (57 x 47 mm) to give the serial ports' pin labels room above the connectors; the top
+holes moved with it, 3.5 mm in from both edges like the others.
 
 - Top edge: J5 (Serial 1) and J6 (Serial 2), each with its VIO jumper underneath (3V3 left, 5V
   right) and its GND/3V3 PTCs beside it; the RX/TX buffers (U3, U4) and their pulls below.
@@ -188,15 +190,17 @@ covers only the socket strips. Parts will be moved by hand from here: once routi
 rerun the script.
 
 Routed by hand. The two GND pours are stitched by `scripts/pcb/stitch_gnd.py` (2026-12-07):
-42 tented 0.6/0.3 mm vias, on a 4 mm grid wherever a via fits wholly inside both pours and outside
+66 tented 0.6/0.3 mm vias, on a 4 mm grid wherever a via fits wholly inside both pours and outside
 courtyards, the antenna keep-out and the logo, plus at least two in every separate top-side GND
 piece and one beside each decoupling cap's ground pad (C2, C3, C4). The routing had cut off a
-top-side GND piece between J8 and the SuperMini's top socket row (about 31-40 mm across, 9-13.5 mm
+top-side GND piece between J8 and the SuperMini's top socket row (about 31-40 mm across, 11-15.5 mm
 down from the top-left corner); its two vias tie it to the bottom pour. Rerun the script after
 rerouting: it only fills gaps, and it refills the zones before and after.
 
-Silkscreen: the serial pin labels and the VIO jumpers' 3V3/5V labels are 1.0 mm high but 0.8 mm
-wide, so they don't run together at 2.5 mm pitch. Hand-placed parts (connectors, jumpers, the
+Silkscreen: like the CAN ports, each serial port's pin labels sit on the connector's short side
+(above it, in the top strip) and its SERIAL label below it, centred on the port. The serial pin
+labels and the VIO jumpers' 3V3/5V labels are 1.0 mm high but 0.8 mm wide, so they don't run
+together at 2.5 mm pitch. Hand-placed parts (connectors, jumpers, the
 SuperMini) carry no reference on the silkscreen: they're not placed by the assembler, and the
 function labels (SERIAL, CAN, TERM, pin names) identify them. Labels go outside the parts' bodies
 so they can still be read once the parts are fitted: the WAGO input's `+5V` and `GND` sit above
