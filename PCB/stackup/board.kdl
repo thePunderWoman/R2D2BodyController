@@ -68,7 +68,7 @@ design bodycontroller {
     // 5V pin. That pin is the module's USB VBUS, so with USB plugged in the host's VBUS sits on
     // +5V too; D_IN stops it back-feeding the WAGO supply. +5V: 4.75 V less D_IN's ≤ 0.50 V
     // (VF at 1 A) up to 5.25 V (WAGO less a small drop, or USB VBUS at its upper limit).
-    place wago-2601-1102 J_PWR package=tht hand=#true note="5 V in: pin 1 +5V, pin 2 GND"
+    place wago-2601-1102 J_PWR package=tht hand=#true value="WAGO 2601-1102" note="5 V in: pin 1 +5V, pin 2 GND"
     set J_PWR.1 net.voltage min="4.75V" max="5.25V"   // 5 V ±5%, the stated input
 
     place ss14 D_IN
