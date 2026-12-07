@@ -169,3 +169,23 @@ Pin 2/3 naming is from this board's side: the other board's TX goes to pin 2.
    resets the Maestro; ERR reads high when the Maestro flags an error; servo commands work.
 5. Reset or reflash the C3 with the Maestro running: the Maestro must not reset or move servos.
 6. CAN: talk to another PunderWorks node, with and without SH1 fitted.
+
+## Layout
+
+`scripts/pcb/place_v1.py` made the starting layout (2026-12-07): 54 x 44 mm, two layers, a GND
+pour on each side, M3 holes in the corners (board-only footprints).
+
+- Top edge: J6 (Maestro) and J5 (WCB), with the Maestro translation (U3, U4 and their pulls)
+  just inside and each port's GND PTC beside it.
+- Right side: the SuperMini (U1) on its sockets, USB toward the board centre and the ceramic
+  antenna 1 mm inside the right edge, over a copper keep-out. USB access isn't needed: firmware
+  updates go over Wi-Fi (and CAN later), and the module unplugs.
+- Bottom edge: J1 (WAGO, wires in from the bottom edge) with D1 and C1, J2/J3 (CAN) with U2,
+  F1, R1 and the TERM jumper (J4).
+
+Low parts may sit under the SuperMini (it stands about 11 mm up on its sockets); its courtyard
+covers only the socket strips. Parts will be moved by hand from here: once routing starts, don't
+rerun the script.
+
+Open DRC items at this stage: everything unrouted (42 unconnected pads, 2 starved thermals), and
+component references overlapping pads and each other in the 0603 cluster, to tidy by hand.
