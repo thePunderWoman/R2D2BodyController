@@ -36,12 +36,21 @@ Commit the synced PCB with the KDL.
 
 ## ESP32-C3 SuperMini
 
-The board in use is a generic clone bought on Amazon. Clones copy the Nologo reference design;
-its schematic is `datasheets/ESP32-C3-SuperMini-schematic.png` (a third-party copy, so the clone
-must be checked against it, see below).
+The board in use is a generic clone bought on Amazon: chip marked ESP32-C3 FN4, 22 x 18 mm per
+the listing, two rows of 8 castellated 2.54 mm pins, USB-C on a short edge, RST and BOOT buttons.
+Clones copy the Nologo reference design; its schematic is
+`datasheets/ESP32-C3-SuperMini-schematic.png` (a third-party copy).
 
-**Headers** (from the schematic; the order from the USB-C end is the commonly published one and
-still to be checked on the clone):
+Not to be confused with the ESP32-S3 SuperMini (HW-747), which looks similar but has 9 pins
+per side and different GPIOs; the firmware does not run on it.
+
+Still to measure on the real board with calipers before drawing the socket footprint: the
+centre-to-centre spacing of the two header rows (a listing photo suggests about 15.2-16 mm,
+which can't settle whether it is the 15.24 mm DIP spacing), the distance from the USB end to the
+first pin, and how far the USB-C receptacle overhangs the board.
+
+**Headers** (from the schematic; the clone's silkscreen shows 5V, G, 3.3 at the USB end of one
+row, 0 at its far end and 21 at the far end of the other, matching):
 
 | Pos. from USB end | H2 (left row) | H1 (right row) |
 |---|---|---|
