@@ -28,10 +28,9 @@ Commit the synced PCB with the KDL.
 | Area | Requirement |
 |---|---|
 | MCU | ESP32-C3 SuperMini, plugged into two 1x8 2.54 mm female sockets so it can be swapped. Its USB-C stays the programming and console port. |
-| Power | 5 V in on a through-hole WAGO 2601-1102 terminal, with reverse-polarity protection, to the SuperMini's 5V pin. No 5 V out on any connector. The CAN transceiver runs from the SuperMini's 3V3 pin. Plugging USB in while the board is powered must be safe (see the SuperMini section). |
+| Power | 5 V in on a through-hole WAGO 2601-1102 terminal, with reverse-polarity protection, to the SuperMini's 5V pin. No 5 V out on any connector. The CAN transceiver, buffers and the serial ports' 3V3 pins run from the SuperMini's 3V3 pin. Plugging USB in while the board is powered must be safe (see the SuperMini section). |
 | CAN | PunderWorks CAN standard (reference designs WirelessCAN, DroidCANBridge, DroidPowerSense v1): the C3's TWAI controller, classic CAN 2.0; two 3-pin JST-XH connectors (daisy-chain in/out), pinout `1 CAN_GND, 2 CANL, 3 CANH`, printed on the silkscreen; CAN_GND to board GND through a PTC; jumper-selectable 120 Ω termination; no power on the CAN connector. |
-| Serial: WCB | UART0 (shared trunk: WCB commands in, HCR and RGB-DPL commands out). 3-pin JST-XH: GND, RX (into this board), TX (out). 3.3 V logic both ways. |
-| Serial: Maestro | UART1 to a Pololu Mini Maestro 12 (Compact Protocol), plus its RST and ERR lines. 5-pin JST-XH: GND, RX, TX, RST, ERR. The Maestro's TX and ERR are 5 V outputs, so they are level-translated before reaching the C3 (see Decisions). |
+| Serial | Two identical general-purpose ports, not tied to a device: Serial 1 on UART0 (the WCB today), Serial 2 on UART1 (the Maestro today). 4-pin JST-XH: `1 GND, 2 3V3, 3 RX (into this board), 4 TX (out)`. Each works with 3.3 V or 5 V devices: RX is 5 V tolerant, and TX swings to 3.3 V or 5 V, chosen per port with a jumper. The 3V3 pin is for small loads (≤ 50 mA per port). |
 | Assembly | Fabricated and SMD-assembled at PCBWay, top side only. Connectors, SuperMini sockets and the termination jumper are through-hole and hand-soldered. Parts sourced from Mouser and DigiKey first. |
 
 ## ESP32-C3 SuperMini
@@ -44,10 +43,9 @@ Clones copy the Nologo reference design; its schematic is
 Not to be confused with the ESP32-S3 SuperMini (HW-747), which looks similar but has 9 pins
 per side and different GPIOs; the firmware does not run on it.
 
-Still to measure on the real board with calipers before drawing the socket footprint: the
-centre-to-centre spacing of the two header rows (a listing photo suggests about 15.2-16 mm,
-which can't settle whether it is the 15.24 mm DIP spacing), the distance from the USB end to the
-first pin, and how far the USB-C receptacle overhangs the board.
+Header rows 15.24 mm apart at 2.54 mm pitch, the standard SuperMini dimensions (2026-12-07). The
+first pin's distance from the USB end (about 1.4 mm) is from a listing photo: confirm with a 1:1
+print before ordering (bench checklist item 1).
 
 **Headers** (from the schematic, and confirmed pin for pin against the clone's back
 silkscreen in the listing photos):
@@ -81,41 +79,42 @@ GPIO20/21 are U0RXD/U0TXD).
 
 | GPIO | Use | At reset | Notes |
 |---|---|---|---|
-| 20 | UART0 RX ← WCB | — (IE, WPU after) | |
-| 21 | UART0 TX → WCB | — (WPU after) | The ROM boot log goes out on U0TXD at power-up, as it does today. |
-| 3 | UART1 RX ← Maestro TX | IE | Maestro TX is 0-5 V: level-translated. |
-| 4 | UART1 TX → Maestro RX (via U4, to 5 V) | floating | R5 10 kΩ pull-up holds it high, so the Maestro's RX idles while the C3 is in reset. |
-| 5 | Maestro RST out (via U4, open drain) | floating | R6 10 kΩ pull-up keeps RST released while the C3 is in reset. |
-| 6 | Maestro ERR in | floating | ERR drives 5 V: level-translated. Idles low through the Maestro's LED. |
+| 20 | UART0 RX ← Serial 1 RX (via U3) | — (IE, WPU after) | |
+| 21 | UART0 TX → Serial 1 TX (via U4) | floating (WPU after) | R4 10 kΩ pull-up holds it idle while the C3 is in reset. The ROM boot log goes out on U0TXD at power-up, as it does today. |
+| 3 | UART1 RX ← Serial 2 RX (via U3) | IE | |
+| 4 | UART1 TX → Serial 2 TX (via U4) | floating | R5 10 kΩ pull-up holds it idle while the C3 is in reset. |
 | 7 | CAN TX → transceiver D | floating | No strap role. SN65HVD230 D has an internal pull-up, so the bus stays recessive in reset. |
 | 10 | CAN RX ← transceiver R | — (IE after) | No strap role. |
 | 8 | on-board blue LED (strap) | IE | Pull-up on the module. `STATUS_LED`. |
 | 9 | BOOT button (strap) | IE, WPU | Pull-up on the module. Unused on the carrier. |
-| 0, 1, 2 | spare | | Not connected on the carrier. |
+| 0, 1, 2, 5, 6 | spare | | Not connected on the carrier. GPIO5/6 were the Maestro RST/ERR lines (unused): `MAESTRO_RST_PIN`/`MAESTRO_ERR_PIN` in `config.h` now go nowhere. |
 
 ## Decisions
 
 - **SuperMini on sockets, not a module on the board (2026-12-07).** Keeps the board simple
   and the controller swappable. SuperMini clones vary between vendors, so the footprint and
   pinout must be checked against the board actually used.
-- **JST-XH for both serial ports (2026-12-07).** Polarized and latching, same family as the CAN
-  ports and DroidPowerSense's UART.
-- **WAGO input, no 5 V passthrough (2026-12-07).** The Maestro and WCB keep their own power;
-  the serial connectors carry signals and GND only.
+- **Two generic 4-pin serial ports, not device-specific ones (2026-12-07).** JST-XH 4
+  (`GND, 3V3, RX, TX`), latching and the same family as the CAN connectors. The Maestro's RST and
+  ERR lines are dropped: they aren't used. Replaces an earlier 3-pin WCB port and 5-pin Maestro
+  port.
+- **WAGO input, no 5 V passthrough (2026-12-07).** Devices on the serial ports keep their own
+  5 V power; each port's 3V3 pin is only for small loads.
 - **PCBWay fab and assembly (2026-12-07).** As on Amidala v2.
-- **Maestro port translated both ways (2026-12-07).** Pololu's Maestro user's guide (§5.b,
-  `datasheets/Pololu-Maestro.txt`): TX "transmits non-inverted TTL (0–5 V) serial bytes", ERR "is
-  driven high when the red LED is on", and the Maestro "is not guaranteed to read 3.3V as high on
-  the RX pin, so you should boost 3.3V TTL serial signals to above 4V". Into the C3: an
-  SN74LVC2G34 buffer on +3V3 (inputs to 5.5 V at any VCC, Ioff when unpowered). Out: an
-  SN74LVC2G07 open-drain buffer; Maestro RX gets a 4.7 kΩ pull-up to +5V, and RST is only pulled
-  low against the Maestro's internal pull-up, so its pull-up voltage doesn't matter. Both buffers
-  are non-inverting: the firmware's pins and polarities are unchanged. Chosen over a resistor
-  divider, whose margin against the C3's VIH (0.75 × VDD) and VDD + 0.3 V limits is under 0.1 V,
-  and over auto-direction translators (TXS/TXB), which misbehave with pull-ups.
-- **Serial grounds through PTCs (2026-12-07).** Each serial connector's GND reaches board GND
+- **Serial ports 5 V safe both ways, TX level by jumper (2026-12-07).** Pololu's Maestro user's
+  guide (§5.b, `datasheets/Pololu-Maestro.txt`) shows why a generic port needs it: the Maestro's
+  TX "transmits non-inverted TTL (0–5 V) serial bytes", and it "is not guaranteed to read 3.3V as
+  high on the RX pin, so you should boost 3.3V TTL serial signals to above 4V". RX: an SN74LVC2G34
+  on +3V3 buffers both ports (inputs to 5.5 V at any VCC, Ioff when unpowered). TX: an
+  SN74LVC2G07 open-drain buffer, each output pulled up through 4.7 kΩ to its port's VIO, a
+  3-pin jumper choosing +3V3 or +5V (DroidCANBridge's J_VIO pattern). Both buffers are
+  non-inverting, so the firmware's UART pins are unchanged. Chosen over a resistor divider,
+  whose margin against the C3's VIH (0.75 × VDD) and VDD + 0.3 V limits is under 0.1 V, and over
+  auto-direction translators (TXS/TXB), which misbehave with pull-ups.
+- **Serial GND and 3V3 through PTCs (2026-12-07).** Each serial connector's GND reaches board GND
   through an MF-NSMF020X-2, as CAN_GND does and as on DroidPowerSense's UART, so a lost WAGO
-  ground can't route another board's return through a JST signal cable.
+  ground can't route another board's return through a JST signal cable. Each 3V3 pin has its own,
+  so a shorted cable trips the PTC instead of pulling down the SuperMini's 3.3 V.
 - **Mounting holes and logos are KiCad board-only footprints**, not in the KDL (as on
   DroidPowerSense): they aren't purchasable parts, and the sync leaves them alone.
 - **Sourcing for PCBWay (2026-12-07).** Parts chosen for Mouser and DigiKey stock: Vishay
@@ -132,12 +131,11 @@ GPIO20/21 are U0RXD/U0TXD).
 | Block | Parts | Notes |
 |---|---|---|
 | 5 V in | J1 (WAGO 2601-1102), D1 (SS14-E3/61T), C1 10 µF | Pin 1 +5V, pin 2 GND. D1: reverse polarity, and blocks USB VBUS from back-feeding the WAGO supply. |
-| MCU | U1 (ESP32-C3 SuperMini) on J7/J8 (PPPC081LFBN-RC) | +3V3 for the rest of the board comes from the module's LDO. |
+| MCU | U1 (ESP32-C3 SuperMini) on J9/J10 (PPPC081LFBN-RC) | +3V3 for the rest of the board comes from the module's LDO. |
 | CAN | U2 (SN65HVD230DR), C2 100 nF, J2/J3 (JST-XH 3), F1, R1 120 Ω + J4 (TERM) + SH1 | As WirelessCAN. RS to GND: high-speed mode; Vref unused. Fit SH1 on bus-end boards only. |
-| WCB serial | J5 (JST-XH 3), F2 | 1 GND, 2 RX (WCB TX in), 3 TX. Direct 3.3 V. |
-| Maestro | J6 (JST-XH 5), F3, U3 (SN74LVC2G34) + C3, U4 (SN74LVC2G07) + C4, R2/R3 100 kΩ, R4 4.7 kΩ, R5/R6 10 kΩ | 1 GND, 2 RX (Maestro TX in), 3 TX (to Maestro RX), 4 RST, 5 ERR. R2 holds Maestro TX idle-high and R3 ERR low when unplugged; R4 is the Maestro RX pull-up to +5V; R5/R6 hold GPIO4/5 high while the C3 is in reset. |
+| Serial ports | J5 (Serial 1), J6 (Serial 2) (JST-XH 4); F2/F3 (GND), F4/F5 (3V3); U3 (SN74LVC2G34) + C3; U4 (SN74LVC2G07) + C4; R2/R3 100 kΩ; R4/R5 10 kΩ; R6/R7 4.7 kΩ; J7/J8 (VIO) + SH2/SH3 | 1 GND, 2 3V3, 3 RX (in), 4 TX (out). U3 buffers both RX lines; U4 drives both TX lines open-drain. R2/R3 hold an unplugged RX idle-high; R4/R5 hold GPIO21/GPIO4 high while the C3 is in reset; R6/R7 pull each TX up to its VIO. VIO jumpers: shunt on 1-2 = 3.3 V, 2-3 = 5 V. **A shunt must be fitted**, or that port's TX can't drive high. For the Maestro, use 5 V. |
 
-Pin 2/3 naming is from this board's side: the other board's TX goes to pin 2.
+Pin 3/4 naming is from this board's side: the other device's TX goes to pin 3.
 
 ### DC operating points
 
@@ -146,14 +144,15 @@ Pin 2/3 naming is from this board's side: the other board's TX goes to pin 2.
 | +5V_IN | 4.75-5.25 V (stated input) | SS14 VRRM 40 V | ✓ |
 | +5V | 4.25-5.25 V: +5V_IN less D1 (≤ 0.50 V at 1 A, Vishay), or USB VBUS ≤ 5.25 V | SuperMini 5V pin: BAT60J then ME6211 (VIN ≤ 6 V) | ✓; the module's minimum input isn't documented (assumed 4.0 V) |
 | +3V3 | 3.2-3.4 V assumed (ME6211 ±2%, from memory) | SN65HVD230 3.0-3.6 V; LVC2Gxx 1.65-5.5 V | ✓ if the clone's LDO is in spec; measure on the bench |
-| +3V3 added load | ≈ 18 mA: U2 17 mA max + U3/U4 ICC ≤ 10 µA each + pulls < 0.5 mA | ME6211 500 mA (from memory) | ✓ |
-| MAE_RX_5V (to Maestro RX) | high = +5V via R4: ≥ 4.25 V; low ≤ 0.4 V (LVC2G07 VOL at 16 mA; R4 draws ≤ 1.1 mA) | Pololu: > 4 V for a reliable high | ✓, 0.25 V margin at the worst case (4.75 V in, D1 at 1 A) |
-| MAE_RX_5V edges | 4.7 kΩ × ~100 pF (cable + Maestro input, assumed) → 10-90 % rise ≈ 1 µs | 8.7 µs bit at 115200 baud | ✓ (12 % of a bit) |
-| MAE_RST_5V | Low ≤ 0.1 V when GPIO5 is low; released otherwise | Maestro internal pull-up | ✓ |
-| MAE_TX_5V / MAE_ERR_5V into U3 | 0-5 V | U3 VIH 2.0 V, VIL 0.8 V, VI ≤ 5.5 V (VCC 3-3.6 V) | ✓; the Maestro's own VOH isn't documented, but any 5 V CMOS high clears 2.0 V |
-| U3 outputs → GPIO3/6 | ≈ 0 / +3V3 at µA loads | C3 VIH 0.75 × VDD, VIL 0.25 × VDD | ✓ |
-| GPIO4/5 → U4 inputs | C3 VOH ≥ 0.8 × VDD ≥ 2.56 V, VOL ≤ 0.1 × VDD ≤ 0.34 V | U4 VIH 2.0 V, VIL 0.8 V | ✓ |
-| Maestro powered, carrier off | U3/U4 Ioff ≤ 10 µA; R2 feeds ≤ 50 µA from Maestro TX into the dead +3V3 | | ✓, no back-powering |
+| +3V3 added load | ≈ 18 mA (U2 17 mA max, U3/U4 ICC ≤ 10 µA each, pulls < 1 mA) + whatever the serial ports' 3V3 pins draw | ME6211 500 mA (from memory), shared with the C3's ≤ 350 mA radio peaks | ✓ with ≤ 50 mA per port |
+| Serial 3V3 pin | +3V3 less F4/F5: 0.60-3.3 Ω (Rmin to R1max, Bourns p. 1) → ≤ 0.17 V at 50 mA | 3.3 V devices | ✓ ≥ 3.03 V at 50 mA |
+| TX out, VIO = 5 V | high = +5V via 4.7 kΩ: ≥ 4.25 V; low ≤ 0.4 V (LVC2G07 VOL at 16 mA; ≤ 1.1 mA here) | Maestro: > 4 V for a reliable high (Pololu) | ✓, 0.25 V margin at the worst case (4.75 V in, D1 at 1 A) |
+| TX out, VIO = 3.3 V | high = +3V3 (3.2-3.4 V); low as above | 3.3 V devices (WCB) | ✓ |
+| TX edges | 4.7 kΩ × ~100 pF (cable + input, assumed) → 10-90 % rise ≈ 1 µs | 8.7 µs bit at 115200 baud | ✓ (12 % of a bit) |
+| RX in (U3 inputs) | 0-3.3 V or 0-5 V | U3 VIH 2.0 V, VIL 0.8 V, VI ≤ 5.5 V (VCC 3-3.6 V) | ✓ for 3.3 V and 5 V devices |
+| U3 outputs → GPIO20/3 | ≈ 0 / +3V3 at µA loads | C3 VIH 0.75 × VDD, VIL 0.25 × VDD | ✓ |
+| GPIO21/4 → U4 inputs | C3 VOH ≥ 0.8 × VDD ≥ 2.56 V, VOL ≤ 0.1 × VDD ≤ 0.34 V | U4 VIH 2.0 V, VIL 0.8 V | ✓ |
+| Device powered, carrier off | U3/U4 Ioff ≤ 10 µA; R2/R3 feed ≤ 50 µA from a 5 V TX into the dead +3V3 | | ✓, no back-powering |
 | R1 (termination) | 2 V dominant differential → 33 mW | 0805, 125 mW | ✓ |
 
 ## Bench checklist (first board)
@@ -165,27 +164,28 @@ Pin 2/3 naming is from this board's side: the other board's TX goes to pin 2.
 3. Fit the SuperMini. USB alone: the 5V pin should read about USB VBUS (the module's 5V pin is
    VBUS). WAGO and USB together: no current back into the WAGO supply. Measure +3V3 with the Wi-Fi
    AP up and CAN transmitting.
-4. Maestro: scope J6 pin 3 for a high of at least 4 V and clean edges at 115200 baud; `BD:MRESET`
-   resets the Maestro; ERR reads high when the Maestro flags an error; servo commands work.
-5. Reset or reflash the C3 with the Maestro running: the Maestro must not reset or move servos.
+4. Serial 2 with the Maestro (VIO2 on 5 V): scope J6 pin 4 for a high of at least 4 V and clean
+   edges at 115200 baud; servo commands work. Serial 1 with the WCB (VIO1 on 3.3 V): commands
+   in and out.
+5. Reset or reflash the C3 with the Maestro running: no serial garbage moves the servos.
 6. CAN: talk to another PunderWorks node, with and without SH1 fitted.
 
 ## Layout
 
-`scripts/pcb/place_v1.py` made the starting layout (2026-12-07): 54 x 44 mm, two layers, a GND
+`scripts/pcb/place_v1.py` made the starting layout (2026-12-07): 57 x 45 mm, two layers, a GND
 pour on each side, M3 holes in the corners (board-only footprints).
 
-- Top edge: J6 (Maestro) and J5 (WCB), with the Maestro translation (U3, U4 and their pulls)
-  just inside and each port's GND PTC beside it.
+- Top edge: J5 (Serial 1) and J6 (Serial 2), each with its VIO jumper underneath (3V3 left, 5V
+  right) and its GND/3V3 PTCs beside it; the RX/TX buffers (U3, U4) and their pulls below.
 - Right side: the SuperMini (U1) on its sockets, USB toward the board centre and the ceramic
   antenna 1 mm inside the right edge, over a copper keep-out. USB access isn't needed: firmware
   updates go over Wi-Fi (and CAN later), and the module unplugs.
 - Bottom edge: J1 (WAGO, wires in from the bottom edge) with D1 and C1, J2/J3 (CAN) with U2,
-  F1, R1 and the TERM jumper (J4).
+  F1, R1 and the TERM jumper (J4). The PunderWorks logo is on the front, bottom right.
 
 Low parts may sit under the SuperMini (it stands about 11 mm up on its sockets); its courtyard
 covers only the socket strips. Parts will be moved by hand from here: once routing starts, don't
 rerun the script.
 
-Open DRC items at this stage: everything unrouted (42 unconnected pads, 2 starved thermals), and
+Open DRC items at this stage: everything unrouted (51 unconnected items, 2 starved thermals), and
 component references overlapping pads and each other in the 0603 cluster, to tidy by hand.

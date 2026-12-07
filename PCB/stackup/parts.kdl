@@ -90,8 +90,8 @@ part mcu-socket-1x8 {
     }
 }
 
-// TI SN74LVC2G34DCKR: dual buffer, SC70-6 (DCK). Translates the Maestro's 0-5 V TX and ERR down
-// to 3.3 V. Source: ../datasheets/SN74LVC2G34.pdf: pinout p. 3 (1 1A, 2 GND, 3 2A, 4 2Y, 5 VCC,
+// TI SN74LVC2G34DCKR: dual buffer, SC70-6 (DCK). Brings both serial ports' RX lines (0-3.3 V or
+// 0-5 V) to 3.3 V. Source: ../datasheets/SN74LVC2G34.pdf: pinout p. 3 (1 1A, 2 GND, 3 2A, 4 2Y, 5 VCC,
 // 6 1Y); recommended VI 0-5.5 V at any VCC, VIH 2 V / VIL 0.8 V at VCC 3-3.6 V (§5.3); Ioff
 // ±10 µA with VCC = 0 (§5.5), so a powered Maestro doesn't back-feed an unpowered C3.
 // Second source: Nexperia 74LVC2G34GW (same pinout; datasheet not fetched).
@@ -132,9 +132,8 @@ part sn74lvc2g34 {
     }
 }
 
-// TI SN74LVC2G07DCKR: dual open-drain buffer, SC70-6 (DCK). Drives the Maestro's RX (with a
-// pull-up to +5V, for the > 4 V high Pololu asks for) and RST (against the Maestro's own pull-up)
-// from 3.3 V GPIOs. Source: ../datasheets/SN74LVC2G07.pdf: pinout p. 3 (1 1A, 2 GND, 3 2A, 4 2Y,
+// TI SN74LVC2G07DCKR: dual open-drain buffer, SC70-6 (DCK). Drives both serial ports' TX lines
+// from 3.3 V GPIOs, each pulled up to its port's jumper-selected 3.3 V or 5 V. Source: ../datasheets/SN74LVC2G07.pdf: pinout p. 3 (1 1A, 2 GND, 3 2A, 4 2Y,
 // 5 VCC, 6 1Y); VI and VO 0-5.5 V at any VCC (§5.3); VIH 2 V / VIL 0.8 V at VCC 3-3.6 V; VOL
 // 0.1 V at 100 µA, 0.4 V at 16 mA (VCC 3 V, §5.5); Ioff ±10 µA.
 // Second source: Nexperia 74LVC2G07GW (same pinout; datasheet not fetched).
@@ -224,7 +223,7 @@ part sn65hvd230 {
 }
 
 // JST XH 2.50 mm, 3-position, top-entry through-hole header: the PunderWorks CAN connector
-// (1 CAN_GND, 2 CANL, 3 CANH), also used for the WCB serial port here.
+// (1 CAN_GND, 2 CANL, 3 CANH).
 // Source: ../datasheets/JST-XH.pdf (B3B-XH-A: 3 circuits, A = 5.0 mm, B = 9.9 mm; 3 A, 250 V).
 part jst-xh-3 {
     symbol "Connector_Generic:Conn_01x03"
@@ -246,34 +245,33 @@ part jst-xh-3 {
     }
 }
 
-// JST XH 2.50 mm, 5-position, top-entry through-hole header: the Maestro port.
-// Source: ../datasheets/JST-XH.pdf (B5B-XH-A: 5 circuits, A = 10.0 mm, B = 14.9 mm; 3 A, 250 V).
-part jst-xh-5 {
-    symbol "Connector_Generic:Conn_01x05"
+// JST XH 2.50 mm, 4-position, top-entry through-hole header: the serial ports
+// (1 GND, 2 3V3, 3 RX, 4 TX).
+// Source: ../datasheets/JST-XH.pdf (B4B-XH-A: 4 circuits, A = 7.5 mm, B = 12.4 mm; 3 A, 250 V).
+part jst-xh-4 {
+    symbol "Connector_Generic:Conn_01x04"
     reference J
-    value "JST XH 5-pin"
-    description "JST XH 2.50 mm five-position polarized, top-entry through-hole header"
+    value "JST XH 4-pin"
+    description "JST XH 2.50 mm four-position polarized, top-entry through-hole header"
     datasheet "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
     manufacturer JST
-    order mpn="B5B-XH-A(LF)(SN)" lcsc=C157991
+    order mpn="B4B-XH-A(LF)(SN)" lcsc=C144395
 
     pin 1 passive
     pin 2 passive
     pin 3 passive
     pin 4 passive
-    pin 5 passive
 
-    package vertical footprint="Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical" {
+    package vertical footprint="Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical" {
         pad 1 1
         pad 2 2
         pad 3 3
         pad 4 4
-        pad 5 5
     }
 }
 
 // Bourns MF-NSMF020X-2: PTC resettable fuse, 1206, Style 2. The PunderWorks signal-ground link
-// (CAN_GND, and here each serial port's GND) to board GND, sized for a 5 V board.
+// (CAN_GND, and here each serial port's GND and 3V3 out), sized for a 5 V board.
 // Source: ../datasheets/MF-NSMF.pdf: Vmax 30 V, Imax 60 A, Ihold 0.20 A, Itrip 0.40 A,
 // R1max 3.3 ohm, max time to trip 0.6 s at 1.0 A (p. 1); recommended pads 1.0 x 1.6 mm, 2.0 mm
 // gap (p. 8). Non-polarized.

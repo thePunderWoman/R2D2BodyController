@@ -1,11 +1,12 @@
 // Body Controller carrier board: an ESP32-C3 SuperMini on sockets, with the PunderWorks CAN bus
 // (SN65HVD230 3.3 V transceiver, two 3-pin JST-XH daisy-chain connectors, jumper-selectable
-// 120 Ω terminator), a 3-pin JST-XH serial port for the WCB, and a 5-pin JST-XH port for the
-// Pololu Mini Maestro with 5 V <-> 3.3 V translation. 5 V in on a WAGO terminal. Requirements,
+// 120 Ω terminator) and two 4-pin JST-XH serial ports that work with 3.3 V or 5 V devices
+// (jumper-selected TX level). 5 V in on a WAGO terminal. Requirements,
 // decisions, the GPIO table and the DC bias numbers are in ../README.md.
 use "@stackup/passives"
 use "@stackup/connector/terminal-block"
 use "@stackup/connector/jumper"
+use "@stackup/connector/header"
 use "./parts.kdl"
 
 // Purchasing: one part number per value, stocked at Mouser and DigiKey (checked 2026-12-07).
@@ -79,7 +80,8 @@ design bodycontroller {
         note="bulk at the power entrance, 25 V 0805 for DC-bias margin"
 
     // ── MCU ──────────────────────────────────────────────────────────────────────────────
-    // The SuperMini's own ME6211 supplies +3V3 for the transceiver and the buffers (~20 mA).
+    // The SuperMini's own ME6211 supplies +3V3 for the transceiver, the buffers (~20 mA) and the
+// serial ports' 3V3 pins.
     // ME6211 ±2% is from memory of the Microne part, not a datasheet, and a clone may fit another
     // LDO: see README.
     place esp32-c3-supermini mcu hand=#true note="ESP32-C3 SuperMini, plugs into J_MCU_L / J_MCU_R"
@@ -114,54 +116,69 @@ design bodycontroller {
         manufacturer="Würth Elektronik" mpn="61300211121" hand=#true value="TERM"
     circuit can_xcvr.CANH R_TERM J_TERM can_xcvr.CANL
 
-    // ── WCB serial (UART0) ───────────────────────────────────────────────────────────────
-    // The WCB is a 3.3 V ESP32, so its lines connect directly. RX/TX are named from this board:
-    // the WCB's TX goes to pin 2. GND reaches board GND through a PTC, as on DroidPowerSense.
-    place jst-xh-3 J_WCB hand=#true note="WCB serial: 1 GND, 2 RX (into this board), 3 TX (out)"
-    circuit J_WCB.2 mcu.IO20 name="WCB_RX"
-    circuit mcu.IO21 J_WCB.3 name="WCB_TX"
-    place ptc-mf-nsmf020x F_WCB_GND note="WCB serial ground to board GND (PTC limits fault current)"
-    circuit J_WCB.1 F_WCB_GND.1 name="WCB_GND"
+    // ── Serial ports ─────────────────────────────────────────────────────────────────────
+    // Two identical ports: S1 on UART0 (GPIO20 RX, GPIO21 TX; the WCB today), S2 on UART1
+    // (GPIO3 RX, GPIO4 TX; the Maestro today). JST-XH 4: 1 GND, 2 3V3, 3 RX (into this board),
+    // 4 TX (out). Each works with 3.3 V or 5 V devices:
+    //   RX: U_RX buffers both ports' RX to 3.3 V (inputs tolerate 5.5 V, powered or not). 100 kΩ
+    //       pull-ups hold an unplugged RX idle-high.
+    //   TX: U_TX's open-drain outputs, each pulled up through 4.7 kΩ to its port's VIO: jumper
+    //       J_VIOx 1-2 = +3V3, 2-3 = +5V. A 5 V device such as the Maestro needs 5 V (Pololu asks
+    //       for > 4 V on its RX). 10 kΩ pull-ups hold GPIO21/GPIO4 high while the C3 is in reset,
+    //       so TX idles.
+    // GND and 3V3 reach the board through PTCs, so a cable fault can't take down the board's
+    // 3.3 V or route another board's ground return through a JST signal cable.
+    place jst-xh-4 J_S1 hand=#true note="Serial 1 (UART0): 1 GND, 2 3V3, 3 RX (in), 4 TX (out)"
+    place jst-xh-4 J_S2 hand=#true note="Serial 2 (UART1): 1 GND, 2 3V3, 3 RX (in), 4 TX (out)"
+    place ptc-mf-nsmf020x F_S1_GND note="Serial 1 GND to board GND"
+    place ptc-mf-nsmf020x F_S2_GND note="Serial 2 GND to board GND"
+    place ptc-mf-nsmf020x F_S1_3V3 note="Serial 1 3V3 out, 0.2 A hold"
+    place ptc-mf-nsmf020x F_S2_3V3 note="Serial 2 3V3 out, 0.2 A hold"
+    circuit J_S1.1 F_S1_GND.1 name="S1_GND"
+    circuit J_S2.1 F_S2_GND.1 name="S2_GND"
+    circuit mcu.3V3 F_S1_3V3 J_S1.2
+    circuit mcu.3V3 F_S2_3V3 J_S2.2
+    set J_S1.2 net.name "S1_3V3"
+    set J_S2.2 net.name "S2_3V3"
 
-    // ── Maestro serial (UART1) + RST/ERR ─────────────────────────────────────────────────
-    // Pololu Mini Maestro user's guide §5.b: TX is 0-5 V TTL, ERR is driven high (5 V) with the
-    // red LED, RX is "not guaranteed to read 3.3V as high" (boost above 4 V), RST is pulled high
-    // internally and driven low to reset.
-    place jst-xh-5 J_MAESTRO hand=#true \
-        note="Maestro: 1 GND, 2 RX (Maestro TX in), 3 TX (to Maestro RX), 4 RST, 5 ERR"
-    place ptc-mf-nsmf020x F_MAE_GND note="Maestro serial ground to board GND (PTC limits fault current)"
-    circuit J_MAESTRO.1 F_MAE_GND.1 name="MAE_GND"
+    place sn74lvc2g34 U_RX vcc=mcu.v3v3
+    circuit J_S1.3 U_RX.1A name="S1_RX_IN"
+    circuit U_RX.1Y mcu.IO20 name="S1_RX"
+    circuit J_S2.3 U_RX.2A name="S2_RX_IN"
+    circuit U_RX.2Y mcu.IO3 name="S2_RX"
+    place pull-up R_S1_RX node=U_RX.1A rail=mcu.v3v3 value="100kΩ" note="S1 RX idle-high when unplugged"
+    place pull-up R_S2_RX node=U_RX.2A rail=mcu.v3v3 value="100kΩ" note="S2 RX idle-high when unplugged"
 
-    // In: Maestro TX and ERR (0-5 V) -> U_MAE_IN (3.3 V buffer, 5.5 V tolerant inputs) -> C3.
-    // The pulls give each input a rest level with the cable unplugged: TX idles high, ERR low
-    // (no error).
-    place sn74lvc2g34 U_MAE_IN vcc=mcu.v3v3
-    circuit J_MAESTRO.2 U_MAE_IN.1A name="MAE_TX_5V"
-    circuit U_MAE_IN.1Y mcu.IO3 name="MAE_TX"
-    circuit J_MAESTRO.5 U_MAE_IN.2A name="MAE_ERR_5V"
-    circuit U_MAE_IN.2Y mcu.IO6 name="MAE_ERR"
-    place pull-up R_MAE_TX node=U_MAE_IN.1A rail=mcu.v3v3 value="100kΩ" note="Maestro TX idle-high when unplugged"
-    place pull-down R_MAE_ERR node=U_MAE_IN.2A rail=mcu.v3v3 value="100kΩ" note="ERR reads 'no error' when unplugged"
+    place sn74lvc2g07 U_TX vcc=mcu.v3v3
+    circuit mcu.IO21 U_TX.1A name="S1_TX"
+    circuit U_TX.1Y J_S1.4 name="S1_TX_OUT"
+    circuit mcu.IO4 U_TX.2A name="S2_TX"
+    circuit U_TX.2Y J_S2.4 name="S2_TX_OUT"
+    place pull-up R_S1_TX node=mcu.IO21 rail=mcu.v3v3 value="10kΩ" note="S1 TX idle while the C3 is in reset"
+    place pull-up R_S2_TX node=mcu.IO4 rail=mcu.v3v3 value="10kΩ" note="S2 TX idle while the C3 is in reset"
 
-    // Out: C3 -> U_MAE_OUT (open-drain, outputs tolerate 5.5 V) -> Maestro RX and RST.
-    // RX gets a 4.7 kΩ pull-up to +5V, so it swings to +5V (≥ 4.25 V) as Pololu asks. RST has no
-    // pull-up here: the Maestro's own holds it high, and the open drain only pulls it low.
-    // GPIO4 and GPIO5 float while the C3 is in reset (datasheet Table 2-1), so 10 kΩ pull-ups
-    // hold the buffer inputs high: Maestro RX idles and RST is released.
-    place sn74lvc2g07 U_MAE_OUT vcc=mcu.v3v3
-    circuit mcu.IO4 U_MAE_OUT.1A name="MAE_RX"
-    circuit U_MAE_OUT.1Y J_MAESTRO.3 name="MAE_RX_5V"
-    circuit mcu.IO5 U_MAE_OUT.2A name="MAE_RST"
-    circuit U_MAE_OUT.2Y J_MAESTRO.4 name="MAE_RST_5V"
-    place pull-up R_MAE_RX_5V node=U_MAE_OUT.1Y rail=mcu.v5v value="4.7kΩ" note="Maestro RX high level: +5V"
-    place pull-up R_MAE_RX node=mcu.IO4 rail=mcu.v3v3 value="10kΩ" note="Maestro RX idle while the C3 is in reset"
-    place pull-up R_MAE_RST node=mcu.IO5 rail=mcu.v3v3 value="10kΩ" note="Maestro RST released while the C3 is in reset"
+    // Logic-level jumpers: shunt on 1-2 = 3.3 V, 2-3 = 5 V. A shunt must be fitted: with none,
+    // the port's TX has no pull-up and can't drive high.
+    place conn-1x3 J_VIO1 footprint="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical" \
+        manufacturer="Würth Elektronik" mpn="61300311121" hand=#true value="3V3 | VIO1 | 5V"
+    place conn-1x3 J_VIO2 footprint="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical" \
+        manufacturer="Würth Elektronik" mpn="61300311121" hand=#true value="3V3 | VIO2 | 5V"
+    circuit mcu.3V3 J_VIO1.1
+    circuit mcu.5V J_VIO1.3
+    circuit mcu.3V3 J_VIO2.1
+    circuit mcu.5V J_VIO2.3
+    set J_VIO1.2 net.name "S1_VIO"
+    set J_VIO2.2 net.name "S2_VIO"
+    place resistor R_S1_PU value="4.7kΩ" intent=pull-up note="S1 TX pull-up to VIO1"
+    place resistor R_S2_PU value="4.7kΩ" intent=pull-up note="S2 TX pull-up to VIO2"
+    circuit J_VIO1.2 R_S1_PU U_TX.1Y
+    circuit J_VIO2.2 R_S2_PU U_TX.2Y
 
     // ── Ground ───────────────────────────────────────────────────────────────────────────
-    circuit mcu.GND J_PWR.2 F_CAN_GND.2 F_WCB_GND.2 F_MAE_GND.2 name="GND"
+    circuit mcu.GND J_PWR.2 F_CAN_GND.2 F_S1_GND.2 F_S2_GND.2 name="GND"
 
     // ── Spares ───────────────────────────────────────────────────────────────────────────
-    nc mcu.IO0 mcu.IO1 mcu.IO2 note="spare"
+    nc mcu.IO0 mcu.IO1 mcu.IO2 mcu.IO5 mcu.IO6 note="spare (IO5/IO6 were the Maestro RST/ERR lines)"
     nc mcu.IO8 note="strap; the module's blue LED and pull-up (firmware STATUS_LED)"
     nc mcu.IO9 note="strap; the module's BOOT button and pull-up"
 
@@ -170,4 +187,6 @@ design bodycontroller {
     place mcu-socket-1x8 J_MCU_L hand=#true note="SuperMini GPIO5-GPIO21 row"
     place mcu-socket-1x8 J_MCU_R hand=#true note="SuperMini 5V-GPIO0 row"
     place jumper-shunt SH_TERM hand=#true note="For J_TERM: fit on the bus-end boards only"
+    place jumper-shunt SH_VIO1 hand=#true note="For J_VIO1: 1-2 = 3.3 V, 2-3 = 5 V (Maestro: 5 V)"
+    place jumper-shunt SH_VIO2 hand=#true note="For J_VIO2: 1-2 = 3.3 V, 2-3 = 5 V (Maestro: 5 V)"
 }
