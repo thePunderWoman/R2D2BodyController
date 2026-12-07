@@ -1,4 +1,17 @@
 {
+  "ESP32-C3": {
+    "fetched": "2026-12-06",
+    "file": "ESP32-C3.pdf",
+    "sha256": "fede706c39ce663c861136724ffe32dff3f1407fa7f2dac18bbd0d21f0634205",
+    "url": "https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf"
+  },
+  "ESP32-C3-SuperMini-schematic": {
+    "fetched": "2026-12-07",
+    "file": "ESP32-C3-SuperMini-schematic.png",
+    "note": "Third-party copy of the Nologo ESP32-C3 SuperMini reference schematic; clones may differ",
+    "sha256": "9dbe1becdff413788a1058ed1f0f6389ad20a8d00c2434de3b43dce81e6be129",
+    "url": "https://www.sudo.is/docs/esphome/boards/esp32c3supermini/esp32-c3-supermini-schematic.png"
+  },
   "Pololu-Maestro": {
     "fetched": "2026-12-07",
     "file": "Pololu-Maestro.html",

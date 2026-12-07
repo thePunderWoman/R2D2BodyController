@@ -28,28 +28,61 @@ Commit the synced PCB with the KDL.
 | Area | Requirement |
 |---|---|
 | MCU | ESP32-C3 SuperMini, plugged into two 1x8 2.54 mm female sockets so it can be swapped. Its USB-C stays the programming and console port. |
-| Power | 5 V in on a through-hole WAGO 2601-1102 terminal, with reverse-polarity protection. No 5 V out on any connector. |
+| Power | 5 V in on a through-hole WAGO 2601-1102 terminal, with reverse-polarity protection, to the SuperMini's 5V pin. No 5 V out on any connector. The CAN transceiver runs from the SuperMini's 3V3 pin. Plugging USB in while the board is powered must be safe (see the SuperMini section). |
 | CAN | PunderWorks CAN standard (reference designs WirelessCAN, DroidCANBridge, DroidPowerSense v1): the C3's TWAI controller, classic CAN 2.0; two 3-pin JST-XH connectors (daisy-chain in/out), pinout `1 CAN_GND, 2 CANL, 3 CANH`, printed on the silkscreen; CAN_GND to board GND through a PTC; jumper-selectable 120 Ω termination; no power on the CAN connector. |
 | Serial: WCB | UART0 (shared trunk: WCB commands in, HCR and RGB-DPL commands out). 3-pin JST-XH: GND, RX (into this board), TX (out). 3.3 V logic both ways. |
 | Serial: Maestro | UART1 to a Pololu Mini Maestro 12 (Compact Protocol), plus its RST and ERR lines. 5-pin JST-XH: GND, RX, TX, RST, ERR. The Maestro's TX and ERR are 5 V outputs, so they are level-translated before reaching the C3 (see Decisions). |
 | Assembly | Fabricated and SMD-assembled at PCBWay, top side only. Connectors, SuperMini sockets and the termination jumper are through-hole and hand-soldered. Parts sourced from Mouser and DigiKey first. |
 
-## GPIO plan (proposed, not yet verified)
+## ESP32-C3 SuperMini
 
-From the current firmware (`include/config.h`). Still to confirm against the SuperMini's pinout
-and the ESP32-C3 datasheet's strap and reset-state tables before it goes into `board.kdl`.
+The board in use is a generic clone bought on Amazon. Clones copy the Nologo reference design;
+its schematic is `datasheets/ESP32-C3-SuperMini-schematic.png` (a third-party copy, so the clone
+must be checked against it, see below).
 
-| GPIO | Use | Firmware name |
+**Headers** (from the schematic; the order from the USB-C end is the commonly published one and
+still to be checked on the clone):
+
+| Pos. from USB end | H2 (left row) | H1 (right row) |
 |---|---|---|
-| 20 | UART0 RX ← WCB | `WCB_RX_PIN` |
-| 21 | UART0 TX → WCB | `WCB_TX_PIN` |
-| 3 | UART1 RX ← Maestro TX (5 V, translated) | `MAESTRO_RX_PIN` |
-| 4 | UART1 TX → Maestro RX | `MAESTRO_TX_PIN` |
-| 5 | Maestro RST (active low; Maestro pulls it up internally) | `MAESTRO_RST_PIN` |
-| 6 | Maestro ERR (5 V, translated) | `MAESTRO_ERR_PIN` |
-| 7, 10 (candidates) | CAN TX / RX | new |
-| 8 | SuperMini on-board LED (strap) | `STATUS_LED` |
-| 2, 9 | straps, left unused | |
+| 1 | 5V (VBUS) | GPIO5 |
+| 2 | GND | GPIO6 |
+| 3 | 3V3 | GPIO7 |
+| 4 | GPIO4 | GPIO8 |
+| 5 | GPIO3 | GPIO9 |
+| 6 | GPIO2 | GPIO10 |
+| 7 | GPIO1 | GPIO20 |
+| 8 | GPIO0 | GPIO21 |
+
+**What's on the module** (schematic):
+- **5V pin is USB VBUS, directly.** VBUS goes to a BAT60J Schottky (PD1) and then to VSYS,
+  which feeds an ME6211 3.3 V LDO (PU1). The 5V header pin is on the VBUS side of PD1, so
+  external 5 V on that pin is tied straight to the USB host's VBUS whenever USB is plugged in.
+- GPIO8: 10 kΩ pull-up (UR10) and the blue LED from 3V3 through 5.1 kΩ (UR8), lit when
+  GPIO8 is low.
+- GPIO9: 10 kΩ pull-up (UR6) and the BOOT button (K1) to GND.
+- EN: 10 kΩ pull-up (UR5), 100 nF (UC7) and the RESET button (K2).
+- Red power LED on VSYS. GPIO2 has no pull.
+
+## GPIO table
+
+Pin assignments from the current firmware (`include/config.h`); reset states from the ESP32-C3
+datasheet v2.5, Table 2-1 (`datasheets/ESP32-C3.pdf`; GPIO4-7 are MTMS/MTDI/MTCK/MTDO,
+GPIO20/21 are U0RXD/U0TXD).
+
+| GPIO | Use | At reset | Notes |
+|---|---|---|---|
+| 20 | UART0 RX ← WCB | — (IE, WPU after) | |
+| 21 | UART0 TX → WCB | — (WPU after) | The ROM boot log goes out on U0TXD at power-up, as it does today. |
+| 3 | UART1 RX ← Maestro TX | IE | Maestro TX is 0-5 V: level-translated. |
+| 4 | UART1 TX → Maestro RX | floating | Floats until firmware starts UART1; a pull-up on the carrier would hold the Maestro's RX idle (to decide). |
+| 5 | Maestro RST out | floating | The Maestro's internal pull-up holds RST high while the C3 is in reset. |
+| 6 | Maestro ERR in | floating | ERR drives 5 V: level-translated. Idles low through the Maestro's LED. |
+| 7 | CAN TX → transceiver D | floating | No strap role. SN65HVD230 D has an internal pull-up, so the bus stays recessive in reset. |
+| 10 | CAN RX ← transceiver R | — (IE after) | No strap role. |
+| 8 | on-board blue LED (strap) | IE | Pull-up on the module. `STATUS_LED`. |
+| 9 | BOOT button (strap) | IE, WPU | Pull-up on the module. Unused on the carrier. |
+| 0, 1, 2 | spare | | Not connected on the carrier. |
 
 ## Decisions
 
