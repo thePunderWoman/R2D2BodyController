@@ -1,0 +1,332 @@
+                                                                                      SS12, SS13, SS14, SS15, SS16
+                       www.vishay.com
+                                                                                               Vishay General Semiconductor
+                                 Surface-Mount Schottky Barrier Rectifier
+                                                                                    FEATURES
+                                                                                    • Low profile package                            Available
+
+
+                                                                                    • Ideal for automated placement
+                                                                                    • Guardring for overvoltage protection
+                                                                                    • Low power losses, high efficiency
+                                                                                    • Low forward voltage drop
+                                                                                    • High surge capability                           Available
+                             SMA (DO-214AC)                                         • Meets MSL level 1, per J-STD-020,
+                                                                                      LF maximum peak of 260 °C
+                    Cathode                       Anode                             • AEC-Q101 qualified available
+                                                                                      - Automotive ordering code: base P/NHE3 or P/NHM3
+                                                                                    • Material categorization: for definitions of compliance
+LINKS TO ADDITIONAL RESOURCES                                                         please see www.vishay.com/doc?99912
+                                   3D 3D
+Design Tools      Related        3D Models       Simulation     Models              TYPICAL APPLICATIONS
+                 Documents                         Tools
+                                                                                    For use in low voltage, high frequency inverters,
+     A                 T                                                            freewheeling, DC/DC converters, and polarity protection
+Application      Technical        Marking                                           applications.
+  Notes           Notes
+
+                                                                                    MECHANICAL DATA
+                                                                                    Case: SMA (DO-214AC)
+ PRIMARY CHARACTERISTICS                                                            Molding compound meets UL 94 V-0 flammability rating
+                 IF(AV)                                 1.0 A                       Base P/N-E3 - RoHS-compliant, commercial grade
+                VRRM                        20 V, 30 V, 40 V, 50 V, 60 V            Base P/N-M3 - halogen-free, RoHS-compliant, commercial
+                 IFSM                                   40 A                        grade
+                  VF                              0.50 V, 0.75 V                    Base P/NHE3_X - RoHS-compliant and AEC-Q101 qualified
+                                                                                    Base P/NHM3_X - halogen-free, RoHS-compliant, and
+               TJ max.                                 150 °C
+                                                                                    AEC-Q101 qualified
+               Package                          SMA (DO-214AC)
+                                                                                    (“_X” denotes revision code e.g. A, B, .....)
+         Circuit configuration                         Single
+                                                                                    Terminals: matte tin plated leads, solderable per
+                                                                                    J-STD-002 and JESD 22-B102
+                                                                                    E3, M3, HE3, and HM3 suffix meets JESD 201 class 2
+                                                                                    whisker test
+                                                                                    Polarity: color band denotes the cathode end
+
+
+ MAXIMUM RATINGS (TA = 25 °C unless otherwise noted)
+ PARAMETER                                                               SYMBOL      SS12      SS13      SS14       SS15     SS16   UNIT
+ Device marking code                                                                  S2        S3          S4        S5      S6       V
+ Maximum repetitive peak reverse voltage                                   VRRM       20        30          40        50      60       V
+ Maximum RMS voltage                                                       VRMS       14        21          28        35      42       V
+ Maximum DC blocking voltage                                               VDC        20        30          40        50      60       V
+ Maximum average forward rectified current at TL (fig. 1)                  IF(AV)                           1.0                        A
+ Peak forward surge current 8.3 ms single half sine-wave
+                                                                           IFSM                             40                         A
+ superimposed on rated load
+ Voltage rate of change (rated VR)                                         dV/dt                        10 000                       V/μs
+ Operating junction temperature range                                       TJ                        -65 to +150                     °C
+ Storage temperature range                                                 TSTG                       -65 to +150                     °C
+
+
+
+
+Revision: 23-Apr-2020                                              1                                        Document Number: 88746
+       For technical questions within your region: DiodesAmericas@vishay.com, DiodesAsia@vishay.com, DiodesEurope@vishay.com
+      THIS DOCUMENT IS SUBJECT TO CHANGE WITHOUT NOTICE. THE PRODUCTS DESCRIBED HEREIN AND THIS DOCUMENT
+                        ARE SUBJECT TO SPECIFIC DISCLAIMERS, SET FORTH AT www.vishay.com/doc?91000
+                                                                           SS12, SS13, SS14, SS15, SS16
+                        www.vishay.com
+                                                                                   Vishay General Semiconductor
+
+      ELECTRICAL CHARACTERISTICS (TA = 25 °C unless otherwise noted)
+      PARAMETER                                TEST CONDITIONS SYMBOL      SS12     SS13     SS14       SS15          SS16     UNIT
+      Maximum instantaneous forward
+                                               1.0 A             VF (1)             0.50                       0.75              V
+      voltage
+      Maximum DC reverse current at            TA = 25 °C                                    0.2
+                                                                  IR (2)                                                        mA
+      rated DC blocking voltage                TA = 100 °C                          6.0                        5.0
+Notes
+(1) Pulse test: 300 μs pulse width, 1 % duty cycle
+(2) Pulse test: pulse width ≤ 40 ms
+
+
+
+
+      THERMAL CHARACTERISTICS (TA = 25 °C unless otherwise noted)
+      PARAMETER                                                 SYMBOL     SS12     SS13     SS14       SS15          SS16     UNIT
+                                                                  RθJA                        88
+      Typical thermal resistance (1)                                                                                           °C/W
+                                                                  RθJL                        28
+Note
+(1)
+  PCB mounted with 0.2" x 0.2" (5.0 mm x 5.0 mm) copper pad areas
+
+
+      ORDERING INFORMATION (Example)
+      PREFERRED P/N             UNIT WEIGHT (g)        PREFERRED PACKAGE CODE     BASE QUANTITY            DELIVERY MODE
+      SS16-E3/61T                      0.064                    61T                   1800          7" diameter plastic tape and reel
+      SS16-E3/5AT                      0.064                    5AT                   7500          13" diameter plastic tape and reel
+      SS16HE3_B/H (1)                  0.064                     H                    1800          7" diameter plastic tape and reel
+      SS16HE3_B/I (1)                  0.064                     I                    7500          13" diameter plastic tape and reel
+      SS16-M3/61T                      0.064                    61T                   1800          7" diameter plastic tape and reel
+      SS16-M3/5AT                      0.064                    5AT                   7500          13" diameter plastic tape and reel
+      SS16HM3_B/H (1)                  0.064                     H                    1800          7" diameter plastic tape and reel
+      SS16HM3_B/I (1)                  0.064                     I                    7500          13" diameter plastic tape and reel
+Note
+(1) AEC-Q101 qualified
+
+
+
+
+Revision: 23-Apr-2020                                              2                                        Document Number: 88746
+       For technical questions within your region: DiodesAmericas@vishay.com, DiodesAsia@vishay.com, DiodesEurope@vishay.com
+      THIS DOCUMENT IS SUBJECT TO CHANGE WITHOUT NOTICE. THE PRODUCTS DESCRIBED HEREIN AND THIS DOCUMENT
+                        ARE SUBJECT TO SPECIFIC DISCLAIMERS, SET FORTH AT www.vishay.com/doc?91000
+                                                                                                                                                                        SS12, SS13, SS14, SS15, SS16
+                                                                                   www.vishay.com
+                                                                                                                                                                                                                        Vishay General Semiconductor
+RATINGS AND CHARACTERISTICS CURVES (TA = 25 °C unless otherwise noted)
+
+                                                                                                                                                                                                                                                   Axis Title
+
+
+
+
+                      Average Forward Rectified Current (A)
+                                                                                                                                                                                                                100                                                                              10000
+                                                                                                                                                                                                                                                                    TJ = 150 °C
+                                                               1.0
+
+
+
+
+                                                                                                                                                            2nd line
+                                                                                                                                                                                                                 10
+
+                                                                                                                                                                                                                  1
+                                                                                                                                                                                                                                TJ = 125 °C                                                      1000
+                                                                                                                                                                                                                 0.1                                     TJ = 75 °C
+
+
+
+                                                                                                                                                                                                                                                                                                         1st line
+                                                               0.5                                                                                                                                              0.01
+
+
+
+
+                                                                                                                                              Instantaneous Reverse Current (mA)
+                                                                                                                                                                                                                                                  TJ = 25 °C
+                                                                              PCB Mounted on 0.2" x 0.2"                                                                                                       0.001
+                                                                                                                                                                                                                                                                                                 100
+                                                                              (5.0 mm x 5.0 mm) Copper Pad Area
+                                                                                                                                                                                                     0.0001
+                                                                              SS12 thru SS16
+                                                                                                                                                                                      0.00001
+                                                                                                                                                                                                                                          TJ = -40 °C
+                                                                0
+                                                                                                                                                                          0.000001                                                                                                               10
+                                                                         0         25         50        75         100    125         150
+                                                                                                                                                                                                                        0         20              40           60            80            100
+                                                                                           Lead Temperature (°C)                                                                                                             Percent of Rated Peak Reverse Voltage (%)
+
+                                                                             Fig. 1 - Forward Current Derating Curve                                                                                                        Fig. 4 - Typical Reverse Characteristics
+
+
+                                                               50                                                                                                                                              1000
+                                                                                                    At Rated TL
+                                                                                                                                                                                                                                                                         TJ = 25 °C
+                                                                                                    8.3 ms Single Half Sine-Wave
+
+
+
+
+                      Peak Forward Surge Current (A)
+                                                                                                                                                                                                                                                                         f = 1.0 MHz
+                                                               40                                                                                                                                                                                                        Vsig = 50 mVp-p
+
+
+
+
+                                                                                                                                                                                   Junction Capacitance (pF)
+                                                               30
+
+                                                                                                                                                                                                                100
+                                                               20
+
+
+
+                                                               10
+                                                                                                                                                                                                                                 SS12 thru SS14
+                                                                                                                                                                                                                                 SS15 and SS16
+                                                                0                                                                                                                                                10
+                                                                     1                                 10                          100
+                                                                                                                                                                                                                      0.1                     1                     10                     100
+                                                                                        Number of Cycles at 60 Hz                                                                                                                         Reverse Voltage (V)
+
+               Fig. 2 - Maximum Non-Repetitive Peak Forward Surge Current                                                                                                                                                   Fig. 5 - Typical Junction Capacitance
+
+                                                                                                   Axis Title
+                                                               100                                                                    10000
+
+
+
+
+             2nd line
+                                                                10
+                                                                             TJ = 150 °C                                              1000
+
+
+                                                                    1
+
+
+
+
+Instantaneous Forward Current (A)
+                                                                                                    TJ = 25 °C                        100
+                                                               0.1                                    TJ = -40 °C
+
+
+
+                                                              0.01                                                                    10
+                                                                         0      0.2     0.4   0.6     0.8    1.0    1.2   1.4   1.6
+                                                                                  Instantaneous Forward Voltage (V)
+
+                                                              Fig. 3 - Typical Instantaneous Forward Characteristics
+
+
+
+
+Revision: 23-Apr-2020                                              3                                        Document Number: 88746
+       For technical questions within your region: DiodesAmericas@vishay.com, DiodesAsia@vishay.com, DiodesEurope@vishay.com
+      THIS DOCUMENT IS SUBJECT TO CHANGE WITHOUT NOTICE. THE PRODUCTS DESCRIBED HEREIN AND THIS DOCUMENT
+                        ARE SUBJECT TO SPECIFIC DISCLAIMERS, SET FORTH AT www.vishay.com/doc?91000
+                                                                            SS12, SS13, SS14, SS15, SS16
+                     www.vishay.com
+                                                                                 Vishay General Semiconductor
+PACKAGE OUTLINE DIMENSIONS in inches (millimeters)
+
+                                SMA (DO-214AC)
+
+                                    Cathode Band
+                                                                                               Mounting Pad Layout
+
+
+                                                                              0.066 (1.68)                            0.074 (1.88)
+                                                                                 MIN.                                    MAX.
+      0.065 (1.65)                                           0.110 (2.79)
+      0.049 (1.25)                                           0.100 (2.54)
+
+
+
+
+                                   0.177 (4.50)
+                                   0.157 (3.99)
+                                                                                0.060 (1.52)
+                                                             0.012 (0.305)
+                                                                                   MIN.
+                                                             0.006 (0.152)
+
+                                                                                                       0.208 (5.28)
+        0.090 (2.29)                                                                                      REF.
+        0.078 (1.98)
+
+
+
+       0.060 (1.52)
+       0.030 (0.76)                      0.008 (0.203)
+                                             0 (0)
+                                   0.208 (5.28)
+                                   0.194 (4.93)
+
+
+
+
+Revision: 23-Apr-2020                                              4                                        Document Number: 88746
+       For technical questions within your region: DiodesAmericas@vishay.com, DiodesAsia@vishay.com, DiodesEurope@vishay.com
+      THIS DOCUMENT IS SUBJECT TO CHANGE WITHOUT NOTICE. THE PRODUCTS DESCRIBED HEREIN AND THIS DOCUMENT
+                        ARE SUBJECT TO SPECIFIC DISCLAIMERS, SET FORTH AT www.vishay.com/doc?91000
+                                                                                       Legal Disclaimer Notice
+                 www.vishay.com
+                                                                                                                             Vishay
+                                                         Disclaimer
+
+ALL PRODUCT, PRODUCT SPECIFICATIONS AND DATA ARE SUBJECT TO CHANGE WITHOUT NOTICE TO IMPROVE
+RELIABILITY, FUNCTION OR DESIGN OR OTHERWISE.
+
+Vishay Intertechnology, Inc., its affiliates, agents, and employees, and all persons acting on its or their behalf (collectively,
+“Vishay”), disclaim any and all liability for any errors, inaccuracies or incompleteness contained in any datasheet or in any other
+disclosure relating to any product.
+
+Vishay makes no warranty, representation or guarantee regarding the suitability of the products for any particular purpose or
+the continuing production of any product. To the maximum extent permitted by applicable law, Vishay disclaims (i) any and all
+liability arising out of the application or use of any product, (ii) any and all liability, including without limitation special,
+consequential or incidental damages, and (iii) any and all implied warranties, including warranties of fitness for particular
+purpose, non-infringement and merchantability.
+
+Statements regarding the suitability of products for certain types of applications are based on Vishay's knowledge of typical
+requirements that are often placed on Vishay products in generic applications. Such statements are not binding statements
+about the suitability of products for a particular application. It is the customer's responsibility to validate that a particular product
+with the properties described in the product specification is suitable for use in a particular application. Parameters provided in
+datasheets and / or specifications may vary in different applications and performance may vary over time. All operating
+parameters, including typical parameters, must be validated for each customer application by the customer's technical experts.
+Product specifications do not expand or otherwise modify Vishay's terms and conditions of purchase, including but not limited
+to the warranty expressed therein.
+
+Hyperlinks included in this datasheet may direct users to third-party websites. These links are provided as a convenience and
+for informational purposes only. Inclusion of these hyperlinks does not constitute an endorsement or an approval by Vishay of
+any of the products, services or opinions of the corporation, organization or individual associated with the third-party website.
+Vishay disclaims any and all liability and bears no responsibility for the accuracy, legality or content of the third-party website
+or for that of subsequent links.
+
+Vishay products are not designed for use in life-saving or life-sustaining applications or any application in which the failure of
+the Vishay product could result in personal injury or death unless specifically qualified in writing by Vishay. Customers using or
+selling Vishay products not expressly indicated for use in such applications do so at their own risk. Please contact authorized
+Vishay personnel to obtain written terms and conditions regarding products designed for such applications.
+
+No license, express or implied, by estoppel or otherwise, to any intellectual property rights is granted by this document or by
+any conduct of Vishay. Product names and markings noted herein may be trademarks of their respective owners.
+
+
+
+
+© 2026 VISHAY INTERTECHNOLOGY, INC. ALL RIGHTS RESERVED
+
+Revision: 01-Jan-2026                                              1                                           Document Number: 91000
+
+     THIS DOCUMENT IS SUBJECT TO CHANGE WITHOUT NOTICE. THE PRODUCTS DESCRIBED HEREIN AND THIS DOCUMENT
+                    ARE SUBJECT TO SPECIFIC DISCLAIMERS, SET FORTH AT www.vishay.com/doc?91000
+

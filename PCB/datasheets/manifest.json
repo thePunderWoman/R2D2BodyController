@@ -1,0 +1,64 @@
+{
+  "ESP32-C3": {
+    "fetched": "2026-12-06",
+    "file": "ESP32-C3.pdf",
+    "sha256": "fede706c39ce663c861136724ffe32dff3f1407fa7f2dac18bbd0d21f0634205",
+    "url": "https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf"
+  },
+  "ESP32-C3-SuperMini-schematic": {
+    "fetched": "2026-12-07",
+    "file": "ESP32-C3-SuperMini-schematic.png",
+    "note": "Third-party copy of the Nologo ESP32-C3 SuperMini reference schematic; clones may differ",
+    "sha256": "9dbe1becdff413788a1058ed1f0f6389ad20a8d00c2434de3b43dce81e6be129",
+    "url": "https://www.sudo.is/docs/esphome/boards/esp32c3supermini/esp32-c3-supermini-schematic.png"
+  },
+  "JST-XH": {
+    "fetched": "2026-11-05",
+    "file": "JST-XH.pdf",
+    "sha256": "9426b136902f11900825077535e5c65032b7fbc31ffb59c5e9e1f463bb20fb90",
+    "url": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+  },
+  "MF-NSMF": {
+    "fetched": "2026-11-18",
+    "file": "MF-NSMF.pdf",
+    "sha256": "1e98bb9b863b43db0264681e6fd7683c0ecd033b63683fd8e3d7cab3e9c69bcb",
+    "url": "https://www.bourns.com/docs/Product-Datasheets/mf-nsmf.pdf"
+  },
+  "Pololu-Maestro": {
+    "fetched": "2026-12-07",
+    "file": "Pololu-Maestro.html",
+    "sha256": "410144298e8b1c846bdbd88b7f18de54170f2ae60f99a272daee262f0f4e4f6f",
+    "url": "https://www.pololu.com/docs/0J40/all"
+  },
+  "SN65HVD230": {
+    "fetched": "2026-12-06",
+    "file": "SN65HVD230.pdf",
+    "sha256": "e98fc0c59168c035d7958111924dae7e21e46ab45bdfd6400aef048299d6d716",
+    "url": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf"
+  },
+  "SN74LVC2G07": {
+    "fetched": "2026-12-07",
+    "file": "SN74LVC2G07.pdf",
+    "sha256": "819514520e819bbf4cc4dfda454d9cce1387f059eb803a0524ac8be504e54f19",
+    "url": "https://www.ti.com/lit/ds/symlink/sn74lvc2g07.pdf"
+  },
+  "SN74LVC2G34": {
+    "fetched": "2026-12-07",
+    "file": "SN74LVC2G34.pdf",
+    "sha256": "03cea8776169eb8a8d766eef78ed85a34bcaa57fd5f8210d48e867ef05c8349a",
+    "url": "https://www.ti.com/lit/ds/symlink/sn74lvc2g34.pdf"
+  },
+  "SS14-Vishay": {
+    "fetched": "2026-12-07",
+    "file": "SS14-Vishay.pdf",
+    "sha256": "b32a2d93d2d2cf9f48d6cf678ab03713956b7501029c0424c6a554425df562da",
+    "url": "https://www.vishay.com/docs/88746/ss12.pdf"
+  },
+  "WAGO-2601": {
+    "fetched": "2026-11-05",
+    "file": "WAGO-2601.pdf",
+    "note": "downloaded by hand in a browser (site blocks automated fetches)",
+    "sha256": "e5e8cf18e207ca7cbe5be39d9a525ed1ad7f98477633b2a76ef1691621d0ae80",
+    "url": "https://www.wago.com/global/pcb-terminal-blocks-and-pluggable-connectors/pcb-terminal-block/p/2601-1102"
+  }
+}
