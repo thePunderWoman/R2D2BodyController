@@ -49,8 +49,8 @@ centre-to-centre spacing of the two header rows (a listing photo suggests about 
 which can't settle whether it is the 15.24 mm DIP spacing), the distance from the USB end to the
 first pin, and how far the USB-C receptacle overhangs the board.
 
-**Headers** (from the schematic; the clone's silkscreen shows 5V, G, 3.3 at the USB end of one
-row, 0 at its far end and 21 at the far end of the other, matching):
+**Headers** (from the schematic, and confirmed pin for pin against the clone's back
+silkscreen in the listing photos):
 
 | Pos. from USB end | H2 (left row) | H1 (right row) |
 |---|---|---|
