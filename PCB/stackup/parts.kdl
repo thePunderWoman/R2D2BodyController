@@ -23,20 +23,25 @@ part esp32-c3-supermini {
     manufacturer "Generic (Nologo pattern)"
     order mpn="ESP32-C3 SuperMini"
 
-    pin "5V" power_in
+    pin "5V" passive
     pin GND power_in
-    pin "3V3" power_out
+    pin "3V3" power_in
 
-    // The 5V pin feeds the module's BAT60J and ME6211 (VIN up to 6 V). It is also USB VBUS, so
-    // USB's 4.75-5.25 V can sit on it. Draw: the C3's 350 mA radio peak plus the LED and LDO.
+    // The 5V pin is the module's USB VBUS, wired straight to the USB-C connector, upstream of the
+    // module's BAT60J and ME6211. It carries USB's 4.75-5.25 V only when a cable is plugged in.
+    // A carrier must never drive it, or it drives the USB host's VBUS; this board only takes power
+    // from it (through a diode). Hence passive, with no requirement.
     port v5v type=power {
-        require net.voltage min="4.0V" max="5.5V"
-        add net.draw "400mA"
         line rail pin="5V"
         line gnd pin=GND
     }
 
+    // The carrier powers the module through its 3V3 pin. ESP32-C3 datasheet v2.5 Table 5-2:
+    // VDD 3.0-3.6 V, from a supply good for at least 0.5 A. Draw: the C3's 350 mA radio peak plus
+    // the LED. With USB plugged in, the module's own ME6211 drives this pin as well.
     port v3v3 type=power {
+        require net.voltage min="3.0V" max="3.6V"
+        add net.draw "400mA"
         line rail pin="3V3"
         line gnd pin=GND
     }
@@ -113,6 +118,7 @@ part sn74lvc2g34 {
 
     port vcc type=power {
         require net.voltage min="1.65V" max="5.5V"
+        add net.draw "10µA"   // ICC max, datasheet p. 5 (static, no load)
         line rail pin=VCC
         line gnd pin=GND
     }
@@ -155,6 +161,7 @@ part sn74lvc2g07 {
 
     port vcc type=power {
         require net.voltage min="1.65V" max="5.5V"
+        add net.draw "10µA"   // ICC max, datasheet p. 5 (static, no load)
         line rail pin=VCC
         line gnd pin=GND
     }

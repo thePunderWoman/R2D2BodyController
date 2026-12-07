@@ -98,6 +98,13 @@ GPIO20/21 are U0RXD/U0TXD).
   (`GND, 3V3, RX, TX`), latching and the same family as the CAN connectors. The Maestro's RST and
   ERR lines are dropped: they aren't used. Replaces an earlier 3-pin WCB port and 5-pin Maestro
   port.
+- **The carrier never drives the module's 5V pin (2026-12-07).** That pin is USB VBUS: driving it
+  back-feeds a computer on USB, and you test with USB while the droid's batteries are in. U5
+  (AP7361C, 1 A, from the Stackup library) powers the module through its 3V3 pin, and +5V is a
+  diode-OR of the WAGO and VBUS (D1, D2), so USB alone still powers the whole board, U5's input
+  never falls below its output, and +5V stays ≥ 4.25 V for the 5 V TX level. A series diode on the
+  5V pin alone was rejected: it only narrows the voltage race with the host, and starves the
+  module's own regulator. `scripts/spice/usb_power_sim.py` checks every supply order.
 - **WAGO input, no 5 V passthrough (2026-12-07).** Devices on the serial ports keep their own
   5 V power; each port's 3V3 pin is only for small loads.
 - **PCBWay fab and assembly (2026-12-07).** As on Amidala v2.
@@ -130,8 +137,9 @@ GPIO20/21 are U0RXD/U0TXD).
 
 | Block | Parts | Notes |
 |---|---|---|
-| 5 V in | J1 (WAGO 2601-1102), D1 (SS14-E3/61T), C1 10 µF | Pin 1 +5V, pin 2 GND. D1: reverse polarity, and blocks USB VBUS from back-feeding the WAGO supply. |
-| MCU | U1 (ESP32-C3 SuperMini) on J9/J10 (PPPC081LFBN-RC) | +3V3 for the rest of the board comes from the module's LDO. |
+| 5 V in | J1 (WAGO 2601-1102), D1 and D2 (SS14-E3/61T), C1 10 µF | Pin 1 +5V, pin 2 GND. +5V is a diode-OR of the WAGO (D1, which also blocks reverse polarity) and the module's USB VBUS (D2). D1 keeps USB out of the WAGO supply; D2 keeps the carrier off VBUS. |
+| 3.3 V | U5 (AP7361C-33Y5-13), C5/C6 10 µF | +3V3 for the module (through its 3V3 pin) and the whole carrier. |
+| MCU | U1 (ESP32-C3 SuperMini) on J9/J10 (PPPC081LFBN-RC) | Powered through its 3V3 pin from U5. Its 5V pin (USB VBUS) only feeds D2. With USB plugged in, its own ME6211 shares +3V3 with U5. |
 | CAN | U2 (SN65HVD230DR), C2 100 nF, J2/J3 (JST-XH 3), F1, R1 120 Ω + J4 (TERM) + SH1 | As WirelessCAN. RS to GND: high-speed mode; Vref unused. Fit SH1 on bus-end boards only. |
 | Serial ports | J5 (Serial 1), J6 (Serial 2) (JST-XH 4); F2/F3 (GND), F4/F5 (3V3); U3 (SN74LVC2G34) + C3; U4 (SN74LVC2G07) + C4; R2/R3 100 kΩ; R4/R5 10 kΩ; R6/R7 4.7 kΩ; J7/J8 (VIO) + SH2/SH3 | 1 GND, 2 3V3, 3 RX (in), 4 TX (out). U3 buffers both RX lines; U4 drives both TX lines open-drain. R2/R3 hold an unplugged RX idle-high; R4/R5 hold GPIO21/GPIO4 high while the C3 is in reset; R6/R7 pull each TX up to its VIO. VIO jumpers: shunt on 1-2 = 3.3 V, 2-3 = 5 V. **A shunt must be fitted**, or that port's TX can't drive high. For the Maestro, use 5 V. |
 
@@ -142,9 +150,12 @@ Pin 3/4 naming is from this board's side: the other device's TX goes to pin 3.
 | Node | Range | Limit (source) | OK |
 |---|---|---|---|
 | +5V_IN | 4.75-5.25 V (stated input) | SS14 VRRM 40 V | ✓ |
-| +5V | 4.25-5.25 V: +5V_IN less D1 (≤ 0.50 V at 1 A, Vishay), or USB VBUS ≤ 5.25 V | SuperMini 5V pin: BAT60J then ME6211 (VIN ≤ 6 V) | ✓; the module's minimum input isn't documented (assumed 4.0 V) |
-| +3V3 | 3.2-3.4 V assumed (ME6211 ±2%, from memory) | SN65HVD230 3.0-3.6 V; LVC2Gxx 1.65-5.5 V | ✓ if the clone's LDO is in spec; measure on the bench |
-| +3V3 added load | ≈ 18 mA (U2 17 mA max, U3/U4 ICC ≤ 10 µA each, pulls < 1 mA) + whatever the serial ports' 3V3 pins draw | ME6211 500 mA (from memory), shared with the C3's ≤ 350 mA radio peaks | ✓ with ≤ 50 mA per port |
+| +5V | 4.25-5.25 V: +5V_IN or USB VBUS (4.75-5.25 V) less a diode (≤ 0.50 V at 1 A, Vishay) | U5 VIN 2.2-6.0 V (AP7361C p. 1); VIO 5 V position | ✓ |
+| U5 headroom | +5V ≥ 4.25 V against 3.3 V + dropout (360 mV typ at 1 A, AP7361C p. 1) | | ✓, ≥ 0.5 V spare |
+| U5 heat | (5.0 - 3.3) V × ~0.2 A average ≈ 0.34 W; 0.6 W only during radio peaks | SOT89-5 800 mW at 25 °C (AP7361C p. 4); θJA 150 °C/W on the minimum pad (p. 6) → ≈ 50 °C rise | ✓; the tab is solid to the top GND pour, C5/C6 have GND vias. See Accepted risks for the tab land |
+| +3V3 | 3.27-3.33 V (U5 ±1 %, AP7361C p. 1) | ESP32-C3 VDD 3.0-3.6 V (Table 5-2); SN65HVD230 3.0-3.6 V; LVC2Gxx 1.65-5.5 V | ✓ |
+| ME6211 OUT − IN, carrier powering the module | ≈ 0.45 V (simulated): its input rests on its own body diode, ≈ 40 µA | ME6211 abs. max VOUT ≤ VIN + 0.3 V (p. 5) | Exceeded at µA current; see Accepted risks |
+| +3V3 load | the C3's ≤ 350 mA radio peaks + ≈ 18 mA (U2 17 mA max, U3/U4 ICC ≤ 10 µA each, pulls < 1 mA) + the serial ports' 3V3 pins | U5 1 A (current limit ≥ 1.1 A, AP7361C p. 5) | ✓ with ≤ 50 mA per port |
 | Serial 3V3 pin | +3V3 less F4/F5: 0.60-3.3 Ω (Rmin to R1max, Bourns p. 1) → ≤ 0.17 V at 50 mA | 3.3 V devices | ✓ ≥ 3.03 V at 50 mA |
 | TX out, VIO = 5 V | high = +5V via 4.7 kΩ: ≥ 4.25 V; low ≤ 0.4 V (LVC2G07 VOL at 16 mA; ≤ 1.1 mA here) | Maestro: > 4 V for a reliable high (Pololu) | ✓, 0.25 V margin at the worst case (4.75 V in, D1 at 1 A) |
 | TX out, VIO = 3.3 V | high = +3V3 (3.2-3.4 V); low as above | 3.3 V devices (WCB) | ✓ |
@@ -160,11 +171,14 @@ Pin 3/4 naming is from this board's side: the other device's TX goes to pin 3.
 1. Before ordering: print the board 1:1, push the sockets and SuperMini through, confirm the
    15.24 mm row spacing, the first-pin offset from the USB end, and that a USB-C cable plugs in
    without hitting anything.
-2. Current-limited 5 V on the WAGO, no module fitted: check +5V and the polarity at J1.
-3. Fit the SuperMini. USB alone: the 5V pin should read about USB VBUS (the module's 5V pin is
-   VBUS). WAGO and USB together, with USB from a charger, not a computer (see Accepted risks): no
-   current back into the WAGO supply. Measure +3V3 with the Wi-Fi
-   AP up and CAN transmitting.
+2. Current-limited 5 V on the WAGO, no module fitted: check +5V, the polarity at J1, +3V3 at
+   U5/C6 about 3.3 V, and the idle current (U2 and U5's quiescent draw, a few mA at most).
+3. Fit the SuperMini. WAGO alone: +3V3 at U5 about 3.3 V, and the module's 5V pin (VBUS) well
+   below the WAGO voltage (only the module's BAT60J leakage reaches it). USB alone: +5V about
+   VBUS less D2, and the board runs. WAGO and USB from a computer together: no current into the
+   USB port (an inline USB power meter should read the host supplying, never receiving), and
+   none back into the WAGO supply. Measure +3V3 and U5's temperature with the Wi-Fi AP up and
+   CAN transmitting.
 4. Serial 2 with the Maestro (VIO2 on 5 V): scope J6 pin 4 for a high of at least 4 V and clean
    edges at 115200 baud; servo commands work. Serial 1 with the WCB (VIO1 on 3.3 V): commands
    in and out.
@@ -182,7 +196,9 @@ holes moved with it, 3.5 mm in from both edges like the others.
   right) and its GND/3V3 PTCs beside it; the RX/TX buffers (U3, U4) and their pulls below.
 - Right side: the SuperMini (U1) on its sockets, USB toward the board centre and the ceramic
   antenna 1 mm inside the right edge, over a copper keep-out. USB access isn't needed: firmware
-  updates go over Wi-Fi (and CAN later), and the module unplugs.
+  updates go over Wi-Fi (and CAN later), and the module unplugs. U5 (3.3 V regulator) and its
+  caps C5/C6 sit under the module between its two rows of pin labels; D2 (VBUS into +5V) sits
+  just left of the top socket, beside the module's 5V pin.
 - Bottom edge: J1 (WAGO, wires in from the bottom edge) with D1 and C1, J2/J3 (CAN) with U2,
   F1, R1 and the TERM jumper (J4). The PunderWorks logo is on the front, bottom right.
 
@@ -191,9 +207,11 @@ covers only the socket strips. Parts will be moved by hand from here: once routi
 rerun the script.
 
 Routed by hand. The two GND pours are stitched by `scripts/pcb/stitch_gnd.py` (2026-12-07):
-66 tented 0.6/0.3 mm vias, on a 4 mm grid wherever a via fits wholly inside both pours and outside
+69 tented 0.6/0.3 mm vias, on a 4 mm grid wherever a via fits wholly inside both pours and outside
 courtyards, the antenna keep-out and the logo, plus at least two in every separate top-side GND
-piece and one beside each decoupling cap's ground pad (C2, C3, C4). The routing had cut off a
+piece and one beside each decoupling cap's ground pad (C2-C6). U5's tab gets no via of its own:
+the nearest spot is inside the pad, and an unfilled via there wicks solder from the joint. The
+tab connects solidly to the top pour instead. The routing had cut off a
 top-side GND piece between J8 and the SuperMini's top socket row (about 31-40 mm across, 11-15.5 mm
 down from the top-left corner); its two vias tie it to the bottom pour. Rerun the script after
 rerouting: it only fills gaps, and it refills the zones before and after.
@@ -212,8 +230,8 @@ is clean: no violations, no unconnected items.
 
 Status (2026-12-07): 57 x 47 mm, 2 layers, 1.6 mm, 1 oz, ENIG, blue mask, white silk; minimum
 track 0.25 mm, clearance 0.2 mm, via 0.6/0.3 mm, all within PCBWay's standard process. DRC (all
-severities, zones refilled) 0 violations / 0 unconnected; `stackup check` 34 parts / 24 nets,
-0/0/0; PCB sync clean. Not yet ordered.
+severities, zones refilled) 0 violations / 0 unconnected; `stackup check` 38 parts / 25 nets,
+0/0/0; PCB sync clean; BOM check clean. Not yet ordered.
 
 The fab files are in [`production/`](production/):
 - **`production/gerbers/`:** Gerbers and the job file, plus the PTH/NPTH drills with their maps.
@@ -222,7 +240,7 @@ The fab files are in [`production/`](production/):
   - `BodyController-bom-smt.csv` is the assembly BOM. It leaves out every `Hand`/`DNP` part.
   - `BodyController-pos.csv` is the placement file.
 
-The placement file and the SMT BOM list the same 20 SMD parts, all on the top. The hand-soldered parts are the full BOM's DNP lines:
+The placement file and the SMT BOM list the same 24 SMD parts, all on the top. The hand-soldered parts are the full BOM's DNP lines:
 - the connectors, the VIO and TERM headers, the SuperMini sockets and the module;
 - the shunts, which are loose.
 
@@ -247,19 +265,27 @@ Order from a tagged commit (`bodycontroller-rev1.0`) so the order traces back to
 
 Stock on 2026-12-07 (Mouser / DigiKey / LCSC):
 - **U3, SN74LVC2G34DCKR, is thin:** 0 at Mouser, not listed at DigiKey, about 2,400 at LCSC. Its second source, Nexperia 74LVC2G34GW,125, has 5,460 at Mouser.
+- **U5, AP7361C-33Y5-13:** 4,847 at Mouser, 14,580 at DigiKey, none at LCSC (C460397, Extended at JLCPCB). Its BOM value reads `AP7361C-33Y5`, set on the placement: the Stackup library's symbol name, `AP7361C-33E`, is the SOT223 part (AP7361C p. 13).
 - **Out at one distributor but stocked at the others:** SN65HVD230DR (0 at Mouser), WAGO 2601-1102 (0 at Mouser; due 2026-12-11) and B3B-XH-A (0 at Mouser).
 
 Recheck every line on the day of the order.
 
 ## Accepted risks and known gaps
 
-- **USB with the WAGO powered back-feeds the USB host.** The SuperMini's 5V pin is its USB VBUS,
-  with no diode between them. D1 keeps USB from feeding the WAGO supply, but nothing stops the
-  carrier's +5V from driving a connected computer's VBUS. Firmware updates go over Wi-Fi, so
-  USB isn't needed on the carrier: unplug the WAGO before connecting USB. A diode in series with
-  the module's 5V pin would fix it. That diode would also drop the module's input, which already
-  rests on the clone's undocumented minimum: left for a v2 if USB on the carrier turns out to be
-  wanted.
+- **The module's ME6211 is driven from its output when the carrier powers the board alone.**
+  The carrier feeds the SuperMini's 3V3 pin and never its 5V pin (USB VBUS), so USB can be
+  plugged into a computer with the WAGO powered (fixed 2026-12-07; the first layout drove VBUS
+  and pushed 0.3-0.4 A into the host, `scripts/spice/usb_power_sim.py --old`). With no USB, the
+  ME6211's input rests on its own body diode about 0.45 V below its output, past its VOUT ≤ VIN
+  + 0.3 V absolute maximum (ME6211 p. 5). The current is only its own ≈ 40 µA quiescent draw and
+  the BAT60J's leakage, the same condition as any SuperMini powered through its 3V3 pin.
+  Accepted.
+- **U5's tab land is narrower than Diodes' suggested pad layout.** U5 uses KiCad's
+  `SOT-89-5` footprint from the Stackup library: its leads, pitch and body match the SOT89-5
+  outline (AP7361C p. 17), but its tab strip is 1.0 mm wide where Diodes' land pattern is 1.93 mm
+  (p. 20), so part of the package's 1.73 mm tab is unsoldered. That costs heat spreading, not the
+  joint, and U5 averages about 0.34 W (see the DC table). Accepted for rev 1.0; worth a
+  Diodes-pattern footprint in the Stackup library.
 - **No ESD/TVS parts on the connectors,** as on the other PunderWorks CAN boards: the cables stay
   inside the droid. The serial lines reach the C3 only through the LVC buffers, and the SN65HVD230's bus
   pins are rated beyond ±16 kV HBM (TI datasheet, p. 1).

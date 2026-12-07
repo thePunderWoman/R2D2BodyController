@@ -1,4 +1,10 @@
 {
+  "AP7361C": {
+    "fetched": "2026-12-07",
+    "file": "AP7361C.pdf",
+    "sha256": "9b64f49c5975b2baf2360248a75212599bde8bf083d315d936e4f1c93b2e1f92",
+    "url": "https://www.diodes.com/assets/Datasheets/AP7361C.pdf"
+  },
   "ESP32-C3": {
     "fetched": "2026-12-06",
     "file": "ESP32-C3.pdf",
@@ -17,6 +23,12 @@
     "file": "JST-XH.pdf",
     "sha256": "9426b136902f11900825077535e5c65032b7fbc31ffb59c5e9e1f463bb20fb90",
     "url": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+  },
+  "ME6211": {
+    "fetched": "2026-12-07",
+    "file": "ME6211.pdf",
+    "sha256": "23084e9d0d0fd762c7419509ee656856be36f08ffc39f184e22a2acf7cfae5e6",
+    "url": "https://static.chipdip.ru/lib/787/DOC012787341.pdf"
   },
   "MF-NSMF": {
     "fetched": "2026-11-18",
