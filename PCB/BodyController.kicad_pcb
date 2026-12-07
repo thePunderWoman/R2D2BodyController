@@ -4747,7 +4747,7 @@
 	(footprint "PunderWorks_Logo_10mm"
 		(layer "F.Cu")
 		(uuid "783ce555-38f1-4ab6-9519-770c5457e35e")
-		(at 150.5 134)
+		(at 149.8 135.2)
 		(descr "Silkscreen logo from PunderWorks-black.png, 10 x 7.35 mm. Board-only, no pads; flip to place on the back.")
 		(tags "logo silkscreen")
 		(property "Reference" "LOGO1"
