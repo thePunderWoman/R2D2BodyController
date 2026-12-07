@@ -51,6 +51,8 @@ The electrical design is Stackup KDL, not KiCad schematics (there are none). Har
   0.3.0), the purchasing BOM export, the PCB sync check (`ci/check_pcb_sync.py`, against the
   Stackup v0.3.0 KiCad plugin) and KiCad DRC (errors and unconnected items) on changes to `PCB/`, `ci/` or `manifest.kdl`. The only required check on `main`
   should be `CI Result`; add any new job to its `needs` list.
+- Production files live in `PCB/production/` (`gerbers/`, `bom/`). Regenerate them with the
+  commands under "Fab files" in `PCB/README.md` after any board change, and commit them with it.
 - Export the purchasing BOM with
   `stackup bom PCB/stackup/board.kdl --locked -o bodycontroller-bom.csv`. Keep `value=`
   human-readable; put exact purchasing choices in `manufacturer=`, `mpn=` and distributor fields.

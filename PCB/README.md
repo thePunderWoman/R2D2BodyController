@@ -162,7 +162,8 @@ Pin 3/4 naming is from this board's side: the other device's TX goes to pin 3.
    without hitting anything.
 2. Current-limited 5 V on the WAGO, no module fitted: check +5V and the polarity at J1.
 3. Fit the SuperMini. USB alone: the 5V pin should read about USB VBUS (the module's 5V pin is
-   VBUS). WAGO and USB together: no current back into the WAGO supply. Measure +3V3 with the Wi-Fi
+   VBUS). WAGO and USB together, with USB from a charger, not a computer (see Accepted risks): no
+   current back into the WAGO supply. Measure +3V3 with the Wi-Fi
    AP up and CAN transmitting.
 4. Serial 2 with the Maestro (VIO2 on 5 V): scope J6 pin 4 for a high of at least 4 V and clean
    edges at 115200 baud; servo commands work. Serial 1 with the WCB (VIO1 on 3.3 V): commands
@@ -206,3 +207,59 @@ function labels (SERIAL, CAN, TERM, pin names) identify them. Labels go outside 
 so they can still be read once the parts are fitted: the WAGO input's `+5V` and `GND` sit above
 its courtyard, over their pins. DRC
 is clean: no violations, no unconnected items.
+
+## Fab files
+
+Status (2026-12-07): 57 x 47 mm, 2 layers, 1.6 mm, 1 oz, ENIG, blue mask, white silk; minimum
+track 0.25 mm, clearance 0.2 mm, via 0.6/0.3 mm, all within PCBWay's standard process. DRC (all
+severities, zones refilled) 0 violations / 0 unconnected; `stackup check` 34 parts / 24 nets,
+0/0/0; PCB sync clean. Not yet ordered.
+
+The fab files are in [`production/`](production/):
+- **`production/gerbers/`:** Gerbers and the job file, plus the PTH/NPTH drills with their maps.
+- **`production/bom/`:**
+  - `BodyController-bom.csv` is the full purchasing BOM from `stackup bom`.
+  - `BodyController-bom-smt.csv` is the assembly BOM. It leaves out every `Hand`/`DNP` part.
+  - `BodyController-pos.csv` is the placement file.
+
+The placement file and the SMT BOM list the same 20 SMD parts, all on the top. The hand-soldered parts are the full BOM's DNP lines:
+- the connectors, the VIO and TERM headers, the SuperMini sockets and the module;
+- the shunts, which are loose.
+
+The board plots with drill marks off (`drillshape 0`): a fab's copper Gerbers carry no drill marks.
+Its title block sets revision 1.0, which the Gerbers carry.
+
+Regenerate after any board change. **Refill and save the pours first**, because the exporters plot
+the fills stored in the board file:
+
+```sh
+K=/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli; B=PCB/BodyController.kicad_pcb; O=PCB/production
+$K pcb drc --refill-zones --save-board --severity-all -o /tmp/drc.rpt $B   # refill, save, and check
+rm -f $O/gerbers/*
+$K pcb export gerbers --board-plot-params -o $O/gerbers/ $B
+$K pcb export drill --excellon-separate-th --generate-map --map-format gerberx2 -o $O/gerbers/ $B
+$K pcb export pos --format csv --units mm --side both -o $O/bom/BodyController-pos.csv $B
+stackup bom PCB/stackup/board.kdl --locked -o $O/bom/BodyController-bom.csv
+python3 -c 'import csv; r=list(csv.DictReader(open("PCB/production/bom/BodyController-bom.csv"))); f=[k for k in r[0] if k not in ("Hand","DNP")]; o=open("PCB/production/bom/BodyController-bom-smt.csv","w",newline=""); o.write(",".join(f)+"\n"); w=csv.DictWriter(o,f,quoting=csv.QUOTE_ALL,lineterminator="\n"); [w.writerow({k:x[k] for k in f}) for x in r if x["Hand"]!="Yes" and x["DNP"]!="Yes" and x["Value"]!="MountingHole"]'
+```
+
+Order from a tagged commit (`bodycontroller-rev1.0`) so the order traces back to its source.
+
+Stock on 2026-12-07 (Mouser / DigiKey / LCSC):
+- **U3, SN74LVC2G34DCKR, is thin:** 0 at Mouser, not listed at DigiKey, about 2,400 at LCSC. Its second source, Nexperia 74LVC2G34GW,125, has 5,460 at Mouser.
+- **Out at one distributor but stocked at the others:** SN65HVD230DR (0 at Mouser), WAGO 2601-1102 (0 at Mouser; due 2026-12-11) and B3B-XH-A (0 at Mouser).
+
+Recheck every line on the day of the order.
+
+## Accepted risks and known gaps
+
+- **USB with the WAGO powered back-feeds the USB host.** The SuperMini's 5V pin is its USB VBUS,
+  with no diode between them. D1 keeps USB from feeding the WAGO supply, but nothing stops the
+  carrier's +5V from driving a connected computer's VBUS. Firmware updates go over Wi-Fi, so
+  USB isn't needed on the carrier: unplug the WAGO before connecting USB. A diode in series with
+  the module's 5V pin would fix it. That diode would also drop the module's input, which already
+  rests on the clone's undocumented minimum: left for a v2 if USB on the carrier turns out to be
+  wanted.
+- **No ESD/TVS parts on the connectors,** as on the other PunderWorks CAN boards: the cables stay
+  inside the droid. The serial lines reach the C3 only through the LVC buffers, and the SN65HVD230's bus
+  pins are rated beyond ±16 kV HBM (TI datasheet, p. 1).
