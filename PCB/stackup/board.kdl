@@ -7,6 +7,7 @@ use "@stackup/passives"
 use "@stackup/connector/terminal-block"
 use "@stackup/connector/jumper"
 use "@stackup/connector/header"
+use "@stackup/power/ldo/ap7361c"
 use "./parts.kdl"
 
 // Purchasing: one part number per value, stocked at Mouser and DigiKey (checked 2026-12-07).
@@ -24,6 +25,9 @@ mpn "RC0603FR-074K7L" manufacturer="YAGEO" kind=resistor value="4.7kΩ" {
 }
 mpn "RC0603FR-07100KL" manufacturer="YAGEO" kind=resistor value="100kΩ" {
     catalog lcsc="C14675"
+}
+mpn "AP7361C-33Y5-13" manufacturer="Diodes Incorporated" {  // U5; library order line has Mouser only
+    catalog lcsc="C460397" mouser="621-AP7361C-33Y5-13"
 }
 mpn "RC0805FR-07120RL" manufacturer="YAGEO" kind=resistor value="120Ω" {
     catalog lcsc="C114245"
@@ -64,29 +68,46 @@ design bodycontroller {
     }
 
     // ── Power ────────────────────────────────────────────────────────────────────────────
-    // 5 V in on a WAGO terminal through D_IN (reverse-polarity protection) to the SuperMini's
-    // 5V pin. That pin is the module's USB VBUS, so with USB plugged in the host's VBUS sits on
-    // +5V too; D_IN stops it back-feeding the WAGO supply. +5V: 4.75 V less D_IN's ≤ 0.50 V
-    // (VF at 1 A) up to 5.25 V (WAGO less a small drop, or USB VBUS at its upper limit).
+    // The SuperMini's 5V pin is its USB VBUS. The carrier must never drive it, or with USB plugged
+    // into a computer it pushes current into the computer's VBUS (v1.0 did: 0.3-0.4 A with the
+    // WAGO at 5.25 V and the port at 4.75 V; scripts/spice/usb_power_sim.py --old). So:
+    // - +5V is a diode-OR of the WAGO (through D_IN, which also blocks reverse polarity) and the
+    //   module's VBUS (through D_USB). D_IN keeps USB out of the WAGO supply, D_USB keeps the
+    //   carrier off VBUS.
+    // - U_3V3 makes +3V3 from +5V and powers the module through its 3V3 pin.
+    // +5V: 4.75 V less a diode's ≤ 0.50 V (SS14 VF at 1 A) up to 5.25 V. It also feeds the VIO
+    // jumpers' 5 V position.
     place wago-2601-1102 J_PWR package=tht hand=#true value="WAGO 2601-1102" note="5 V in: pin 1 +5V, pin 2 GND"
     set J_PWR.1 net.voltage min="4.75V" max="5.25V"   // 5 V ±5%, the stated input
 
+    // Its input and output capacitors are C_3V3_IN and C_3V3_OUT below: the board's 10 µF 0805
+    // part (≥ 1 µF in and ≥ 2.2 µF ceramic out, AP7361C datasheet p. 2), not the block's
+    // 1 µF / 4.7 µF 0603 pair.
+    place ap7361c3v3 U_3V3 designator="U5" value="AP7361C-33Y5" {  // library value AP7361C-33E names the SOT223 part (AP7361C p. 13)
+        without supply
+    }
     place ss14 D_IN
-    circuit J_PWR.1 D_IN mcu.5V name="+5V_IN"
-    set mcu.5V net.name "+5V"
-    set mcu.5V net.voltage min="4.25V" max="5.25V"
+    place ss14 D_USB designator="D2" note="module VBUS into +5V: USB powers the carrier, the carrier never drives VBUS"
+    circuit J_PWR.1 D_IN U_3V3.IN name="+5V_IN"
+    circuit mcu.5V D_USB U_3V3.IN name="VBUS"
+    set U_3V3.IN net.name "+5V"
+    set U_3V3.IN net.voltage min="4.25V" max="5.25V"
 
-    place bulk C_5V node=mcu.5V rail=mcu.v5v value="10µF" footprint="Capacitor_SMD:C_0805_2012Metric" \
+    place bulk C_5V node=U_3V3.IN rail=U_3V3.in value="10µF" footprint="Capacitor_SMD:C_0805_2012Metric" \
         note="bulk at the power entrance, 25 V 0805 for DC-bias margin"
+    place bypass C_3V3_IN designator="C5" node=U_3V3.IN rail=U_3V3.in value="10µF" \
+        footprint="Capacitor_SMD:C_0805_2012Metric" note="U_3V3 input, close to IN"
+    place bypass C_3V3_OUT designator="C6" node=U_3V3.OUT rail=U_3V3.out value="10µF" \
+        footprint="Capacitor_SMD:C_0805_2012Metric" note="U_3V3 output, close to OUT"
 
     // ── MCU ──────────────────────────────────────────────────────────────────────────────
-    // The SuperMini's own ME6211 supplies +3V3 for the transceiver, the buffers (~20 mA) and the
-// serial ports' 3V3 pins.
-    // ME6211 ±2% is from memory of the Microne part, not a datasheet, and a clone may fit another
-    // LDO: see README.
+    // U_3V3 supplies +3V3 for the module, the transceiver, the buffers (~20 mA) and the serial
+    // ports' 3V3 pins. With USB plugged in, the module's own ME6211 drives +3V3 too; the two
+    // regulators share it. With the carrier alone powering it, the ME6211's input rests about
+    // 0.45 V below its output, through its pass device's body diode: see README.
     place esp32-c3-supermini mcu hand=#true note="ESP32-C3 SuperMini, plugs into J_MCU_L / J_MCU_R"
+    circuit U_3V3.OUT mcu.3V3
     set mcu.3V3 net.name "+3V3"
-    set mcu.3V3 net.voltage min="3.2V" max="3.4V"
 
     // ── CAN ──────────────────────────────────────────────────────────────────────────────
     // TWAI on GPIO7 (TX) and GPIO10 (RX): no strap role, no pull at reset. The transceiver's D
@@ -164,9 +185,9 @@ design bodycontroller {
     place conn-1x3 J_VIO2 footprint="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical" \
         manufacturer="Würth Elektronik" mpn="61300311121" hand=#true value="3V3 | VIO2 | 5V"
     circuit mcu.3V3 J_VIO1.1
-    circuit mcu.5V J_VIO1.3
+    circuit U_3V3.IN J_VIO1.3
     circuit mcu.3V3 J_VIO2.1
-    circuit mcu.5V J_VIO2.3
+    circuit U_3V3.IN J_VIO2.3
     set J_VIO1.2 net.name "S1_VIO"
     set J_VIO2.2 net.name "S2_VIO"
     place resistor R_S1_PU value="4.7kΩ" intent=pull-up note="S1 TX pull-up to VIO1"
@@ -175,7 +196,7 @@ design bodycontroller {
     circuit J_VIO2.2 R_S2_PU U_TX.2Y
 
     // ── Ground ───────────────────────────────────────────────────────────────────────────
-    circuit mcu.GND J_PWR.2 F_CAN_GND.2 F_S1_GND.2 F_S2_GND.2 name="GND"
+    circuit mcu.GND J_PWR.2 U_3V3.GND F_CAN_GND.2 F_S1_GND.2 F_S2_GND.2 name="GND"
 
     // ── Spares ───────────────────────────────────────────────────────────────────────────
     nc mcu.IO0 mcu.IO1 mcu.IO2 mcu.IO5 mcu.IO6 note="spare (IO5/IO6 were the Maestro RST/ERR lines)"

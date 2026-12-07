@@ -38,8 +38,8 @@ VIA_D = 0.6
 VIA_DRILL = 0.3
 HOLE_TO_HOLE = 0.25
 LOGO_MARGIN = 0.5   # mm kept clear around the logo
-# Decoupling caps' ground pads: CAN transceiver, RX buffer, TX buffer.
-PAD_VIAS = ["C2.2", "C3.2", "C4.2"]
+# Decoupling caps' ground pads: CAN transceiver, RX buffer, TX buffer, U5 in and out.
+PAD_VIAS = ["C2.2", "C3.2", "C4.2", "C5.2", "C6.2"]
 PAD_VIA_DIST = 1.0
 PAD_SEARCH = 2.5
 PAD_TRACK_W = 0.3
