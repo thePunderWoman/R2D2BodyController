@@ -682,6 +682,7 @@
 		(property "Reference" "J3"
 			(at 2.5 -3.55 0)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "702acc7f-5042-4950-b719-d49231fc6b47")
 			(effects
 				(font
@@ -1662,6 +1663,7 @@
 		(property "Reference" "U1"
 			(at 0 -13.5 90)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "798bd739-2b85-46c3-b71a-a96245ba5c30")
 			(effects
 				(font
@@ -22569,6 +22571,7 @@
 		(property "Reference" "J1"
 			(at 1.81 -10.27 0)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "d76fd465-f10e-43eb-b4bf-ade6738c4444")
 			(effects
 				(font
@@ -23933,6 +23936,7 @@
 		(property "Reference" "J2"
 			(at 2.5 -3.55 0)
 			(layer "F.SilkS")
+			(hide yes)
 			(uuid "43e423c8-9627-48ed-b937-9bd94d7bae2b")
 			(effects
 				(font
@@ -27793,28 +27797,6 @@
 			)
 		)
 	)
-	(gr_text "+5V"
-		(at 110.485 130.794999 0)
-		(layer "F.SilkS")
-		(uuid "d828f3be-a3f7-42cf-a082-3ac1caaed439")
-		(effects
-			(font
-				(size 1 1)
-				(thickness 0.15)
-			)
-		)
-	)
-	(gr_text "GND"
-		(at 113.985 130.794999 0)
-		(layer "F.SilkS")
-		(uuid "f325654f-bcad-4db5-b222-d51b51ec3107")
-		(effects
-			(font
-				(size 1 1)
-				(thickness 0.15)
-			)
-		)
-	)
 	(gr_text "SERIAL 1"
 		(at 116.6 113.1 0)
 		(layer "F.SilkS")
@@ -27922,6 +27904,28 @@
 			(font
 				(size 1 1)
 				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "+"
+		(at 110.485 130.794999 0)
+		(layer "F.SilkS")
+		(uuid "d828f3be-a3f7-42cf-a082-3ac1caaed439")
+		(effects
+			(font
+				(size 2 2)
+				(thickness 0.3)
+			)
+		)
+	)
+	(gr_text "-"
+		(at 113.985 130.794999 0)
+		(layer "F.SilkS")
+		(uuid "f325654f-bcad-4db5-b222-d51b51ec3107")
+		(effects
+			(font
+				(size 2 2)
+				(thickness 0.3)
 			)
 		)
 	)
