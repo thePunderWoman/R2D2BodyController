@@ -187,5 +187,14 @@ Low parts may sit under the SuperMini (it stands about 11 mm up on its sockets);
 covers only the socket strips. Parts will be moved by hand from here: once routing starts, don't
 rerun the script.
 
-Open DRC items at this stage: everything unrouted (51 unconnected items, 2 starved thermals), and
-component references overlapping pads and each other in the 0603 cluster, to tidy by hand.
+Routed by hand. The two GND pours are stitched by `scripts/pcb/stitch_gnd.py` (2026-12-07):
+42 tented 0.6/0.3 mm vias, on a 4 mm grid wherever a via fits wholly inside both pours and outside
+courtyards, the antenna keep-out and the logo, plus at least two in every separate top-side GND
+piece and one beside each decoupling cap's ground pad (C2, C3, C4). The routing had cut off a
+top-side GND piece between J8 and the SuperMini's top socket row (about 31-40 mm across, 9-13.5 mm
+down from the top-left corner); its two vias tie it to the bottom pour. Rerun the script after
+rerouting: it only fills gaps, and it refills the zones before and after.
+
+Silkscreen: the serial pin labels and the VIO jumpers' 3V3/5V labels are 1.0 mm high but 0.8 mm
+wide, so they don't run together at 2.5 mm pitch; J4's reference is hidden (TERM labels it). DRC
+is clean: no violations, no unconnected items.

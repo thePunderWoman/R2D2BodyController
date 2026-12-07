@@ -24,7 +24,7 @@ before changing the hardware, and add to it rather than re-deciding something al
   `datasheet.py`, with source URL and hash in `manifest.json`), `PCB/libraries/` the board's own
   footprints and 3D models, and the KiCad project (`BodyController.*`) lives beside them.
 - `scripts/pcb/` — KiCad Python helpers (`place_v1.py` made the starting layout; don't rerun
-  it once routing has started).
+  it once routing has started. `stitch_gnd.py` adds GND stitching vias; rerun it after rerouting).
 - `ci/` — the Cargo-locked Stackup CLI (`ci/stackup/`), the PCB sync check and the KiCad
   installer the workflow uses.
 - `manifest.kdl` — pins the Stackup parts library (`stackup-eda/library`) by commit.
