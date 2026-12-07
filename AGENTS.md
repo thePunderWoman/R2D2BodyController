@@ -38,7 +38,8 @@ The electrical design is Stackup KDL, not KiCad schematics (there are none). Har
   their `board.kdl` line, so even reordering lines needs a resync.
 - A part that isn't specific to this board belongs in the Stackup library, not in the board's
   `parts.kdl`.
-- Logos are KiCad `board_only` footprints; the sync leaves them alone.
+- Mounting holes and logos are KiCad `board_only` footprints, not in the KDL; the sync leaves
+  them alone.
 - The board is fabricated and its SMD parts assembled at PCBWay. Source parts from Mouser and
   DigiKey first; record LCSC numbers where they exist. Connectors, the SuperMini sockets and the
   termination jumper are through-hole and hand-soldered: give each `hand=#true` in `board.kdl`

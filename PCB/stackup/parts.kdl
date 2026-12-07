@@ -1,0 +1,336 @@
+// Parts this board needs that the pinned Stackup library doesn't have. Each pad map follows the
+// manufacturer's pinout (pad N is the datasheet's pin N); sources are cited per part and saved
+// under ../datasheets/. The JST-XH 3-pin, PTC, shunt and SN65HVD230 definitions are WirelessCAN's.
+
+use "@stackup/passives"
+use "@stackup/types"
+
+// ESP32-C3 SuperMini (generic clone of the Nologo design, 22 x 18 mm), plugged component side up
+// into two 1x8 sockets 15.24 mm apart. There is no manufacturer datasheet: the pinout is the
+// Nologo reference schematic (../datasheets/ESP32-C3-SuperMini-schematic.png, headers H1/H2),
+// checked against the clone's silkscreen. Pads count anticlockwise from the top, USB end up:
+// 1-8 down the GPIO5 row, 9-16 up the 5V row (footprint ESP32-C3_SuperMini_Socketed).
+//
+// On the module (schematic): the 5V pin is USB VBUS itself; VBUS feeds a BAT60J Schottky and an
+// ME6211 3.3 V LDO. GPIO8 has a 10 kΩ pull-up and the blue LED (lit low); GPIO9 a 10 kΩ pull-up
+// and the BOOT button; EN a 10 kΩ / 100 nF RC and the RESET button. Reset states: ESP32-C3
+// datasheet v2.5 Table 2-1 (GPIO4-7, GPIO10 no pull at reset).
+part esp32-c3-supermini {
+    symbol "Connector_Generic:Conn_02x08_Counter_Clockwise"
+    reference U
+    value "ESP32-C3 SuperMini"
+    description "ESP32-C3 SuperMini module (Nologo-pattern clone), 22 x 18 mm, plugs into 2x 1x8 2.54 mm sockets"
+    manufacturer "Generic (Nologo pattern)"
+    order mpn="ESP32-C3 SuperMini"
+
+    pin "5V" power_in
+    pin GND power_in
+    pin "3V3" power_out
+
+    // The 5V pin feeds the module's BAT60J and ME6211 (VIN up to 6 V). It is also USB VBUS, so
+    // USB's 4.75-5.25 V can sit on it. Draw: the C3's 350 mA radio peak plus the LED and LDO.
+    port v5v type=power {
+        require net.voltage min="4.0V" max="5.5V"
+        add net.draw "400mA"
+        line rail pin="5V"
+        line gnd pin=GND
+    }
+
+    port v3v3 type=power {
+        line rail pin="3V3"
+        line gnd pin=GND
+    }
+
+    pin IO0 bidirectional once
+    pin IO1 bidirectional once
+    pin IO2 bidirectional once
+    pin IO3 bidirectional once
+    pin IO4 bidirectional once
+    pin IO5 bidirectional once
+    pin IO6 bidirectional once
+    pin IO7 bidirectional once
+    pin IO8 bidirectional once
+    pin IO9 bidirectional once
+    pin IO10 bidirectional once
+    pin IO20 bidirectional once
+    pin IO21 bidirectional once
+
+    package socketed footprint="BodyController:ESP32-C3_SuperMini_Socketed" {
+        pad IO5 1
+        pad IO6 2
+        pad IO7 3
+        pad IO8 4
+        pad IO9 5
+        pad IO10 6
+        pad IO20 7
+        pad IO21 8
+        pad IO0 9
+        pad IO1 10
+        pad IO2 11
+        pad IO3 12
+        pad IO4 13
+        pad "3V3" 14
+        pad GND 15
+        pad "5V" 16
+    }
+}
+
+// Sullins PPPC081LFBN-RC: 1x8 2.54 mm female socket, 8.5 mm, gold flash. BOM-only: its pins go
+// through the SuperMini footprint's holes, so the footprint is an outline with no pads.
+// Stock checked 2026-12-07: DigiKey 19,661; not listed at Mouser.
+part mcu-socket-1x8 {
+    symbol "Connector_Generic:Conn_01x08"
+    reference J
+    value "1x8 socket"
+    description "1x8 2.54 mm female socket header, 8.5 mm, gold flash, for the ESP32-C3 SuperMini"
+    manufacturer "Sullins Connector Solutions"
+    order mpn="PPPC081LFBN-RC"
+
+    package vertical footprint="BodyController:PinSocket_1x08_P2.54mm_Vertical_NoPads" {
+    }
+}
+
+// TI SN74LVC2G34DCKR: dual buffer, SC70-6 (DCK). Translates the Maestro's 0-5 V TX and ERR down
+// to 3.3 V. Source: ../datasheets/SN74LVC2G34.pdf: pinout p. 3 (1 1A, 2 GND, 3 2A, 4 2Y, 5 VCC,
+// 6 1Y); recommended VI 0-5.5 V at any VCC, VIH 2 V / VIL 0.8 V at VCC 3-3.6 V (§5.3); Ioff
+// ±10 µA with VCC = 0 (§5.5), so a powered Maestro doesn't back-feed an unpowered C3.
+// Second source: Nexperia 74LVC2G34GW (same pinout; datasheet not fetched).
+part sn74lvc2g34 {
+    symbol "74xGxx:74LVC2G34"
+    reference U
+    value "SN74LVC2G34DCKR"
+    datasheet "https://www.ti.com/lit/ds/symlink/sn74lvc2g34.pdf"
+    description "Dual buffer, 1.65-5.5 V, 5.5 V tolerant inputs, Ioff, SC70-6"
+    manufacturer "Texas Instruments"
+    order mpn="SN74LVC2G34DCKR" lcsc=C14461
+
+    pin "1A" input
+    pin GND power_in
+    pin "2A" input
+    pin "2Y" output
+    pin VCC power_in
+    pin "1Y" output
+
+    port vcc type=power {
+        require net.voltage min="1.65V" max="5.5V"
+        line rail pin=VCC
+        line gnd pin=GND
+    }
+
+    package sc70-6 footprint="Package_TO_SOT_SMD:SOT-363_SC-70-6" {
+        pad "1A" 1
+        pad GND 2
+        pad "2A" 3
+        pad "2Y" 4
+        pad VCC 5
+        pad "1Y" 6
+    }
+
+    block supply {
+        default
+        place decouple Cvcc node=VCC rail=vcc value="100nF"
+    }
+}
+
+// TI SN74LVC2G07DCKR: dual open-drain buffer, SC70-6 (DCK). Drives the Maestro's RX (with a
+// pull-up to +5V, for the > 4 V high Pololu asks for) and RST (against the Maestro's own pull-up)
+// from 3.3 V GPIOs. Source: ../datasheets/SN74LVC2G07.pdf: pinout p. 3 (1 1A, 2 GND, 3 2A, 4 2Y,
+// 5 VCC, 6 1Y); VI and VO 0-5.5 V at any VCC (§5.3); VIH 2 V / VIL 0.8 V at VCC 3-3.6 V; VOL
+// 0.1 V at 100 µA, 0.4 V at 16 mA (VCC 3 V, §5.5); Ioff ±10 µA.
+// Second source: Nexperia 74LVC2G07GW (same pinout; datasheet not fetched).
+part sn74lvc2g07 {
+    symbol "74xGxx:74LVC2G07"
+    reference U
+    value "SN74LVC2G07DCKR"
+    datasheet "https://www.ti.com/lit/ds/symlink/sn74lvc2g07.pdf"
+    description "Dual buffer, open-drain outputs to 5.5 V, 1.65-5.5 V, Ioff, SC70-6"
+    manufacturer "Texas Instruments"
+    order mpn="SN74LVC2G07DCKR" lcsc=C7849
+
+    pin "1A" input
+    pin GND power_in
+    pin "2A" input
+    pin "2Y" open_collector
+    pin VCC power_in
+    pin "1Y" open_collector
+
+    port vcc type=power {
+        require net.voltage min="1.65V" max="5.5V"
+        line rail pin=VCC
+        line gnd pin=GND
+    }
+
+    package sc70-6 footprint="Package_TO_SOT_SMD:SOT-363_SC-70-6" {
+        pad "1A" 1
+        pad GND 2
+        pad "2A" 3
+        pad "2Y" 4
+        pad VCC 5
+        pad "1Y" 6
+    }
+
+    block supply {
+        default
+        place decouple Cvcc node=VCC rail=vcc value="100nF"
+    }
+}
+
+// TI SN65HVD230DR: 3.3 V classic CAN transceiver, 1 Mbps, SOIC-8.
+// Source: ../datasheets/SN65HVD230.pdf (SLOS346O): pin functions p. 5 (1 D, 2 GND, 3 VCC, 4 R,
+// 5 Vref, 6 CANL, 7 CANH, 8 RS); VCC 3.0-3.6 V (Table 8.3); ICC 17 mA max dominant or recessive
+// (p. 7); bus pins -4 to 16 V absolute (Table 8.1). D and RS have internal pull-ups to VCC
+// (equivalent schematics, p. 1), so D rests recessive while the MCU is in reset, and RS must be
+// pulled hard to GND for high-speed mode. No TXD dominant time-out.
+part sn65hvd230 {
+    symbol "Interface_CAN_LIN:SN65HVD230"
+    reference U
+    value "SN65HVD230DR"
+    datasheet "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf"
+    description "3.3 V CAN transceiver, 1 Mbps, standby mode, SOIC-8"
+    manufacturer "Texas Instruments"
+    order mpn="SN65HVD230DR" lcsc=C12084 digikey="296-11654-1-ND"
+
+    pin D input
+    pin GND power_in
+    pin VCC power_in
+    pin R output
+    pin Vref output
+    pin CANL bidirectional
+    pin CANH bidirectional
+    pin Rs input
+
+    port vcc type=power {
+        require net.voltage min="3.0V" max="3.6V"
+        add net.draw "17mA"
+        line rail pin=VCC
+        line gnd pin=GND
+    }
+
+    package soic8 footprint="Package_SO:SOIC-8_3.9x4.9mm_P1.27mm" {
+        pad D 1
+        pad GND 2
+        pad VCC 3
+        pad R 4
+        pad Vref 5
+        pad CANL 6
+        pad CANH 7
+        pad Rs 8
+    }
+
+    block supply {
+        default
+        place decouple Cvcc node=VCC rail=vcc value="100nF"
+    }
+}
+
+// JST XH 2.50 mm, 3-position, top-entry through-hole header: the PunderWorks CAN connector
+// (1 CAN_GND, 2 CANL, 3 CANH), also used for the WCB serial port here.
+// Source: ../datasheets/JST-XH.pdf (B3B-XH-A: 3 circuits, A = 5.0 mm, B = 9.9 mm; 3 A, 250 V).
+part jst-xh-3 {
+    symbol "Connector_Generic:Conn_01x03"
+    reference J
+    value "JST XH 3-pin"
+    description "JST XH 2.50 mm three-position polarized, top-entry through-hole header"
+    datasheet "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+    manufacturer JST
+    order mpn="B3B-XH-A(LF)(SN)" mouser="306-B3BXHALFSNP" lcsc=C144394
+
+    pin 1 passive
+    pin 2 passive
+    pin 3 passive
+
+    package vertical footprint="Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical" {
+        pad 1 1
+        pad 2 2
+        pad 3 3
+    }
+}
+
+// JST XH 2.50 mm, 5-position, top-entry through-hole header: the Maestro port.
+// Source: ../datasheets/JST-XH.pdf (B5B-XH-A: 5 circuits, A = 10.0 mm, B = 14.9 mm; 3 A, 250 V).
+part jst-xh-5 {
+    symbol "Connector_Generic:Conn_01x05"
+    reference J
+    value "JST XH 5-pin"
+    description "JST XH 2.50 mm five-position polarized, top-entry through-hole header"
+    datasheet "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf"
+    manufacturer JST
+    order mpn="B5B-XH-A(LF)(SN)" lcsc=C157991
+
+    pin 1 passive
+    pin 2 passive
+    pin 3 passive
+    pin 4 passive
+    pin 5 passive
+
+    package vertical footprint="Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical" {
+        pad 1 1
+        pad 2 2
+        pad 3 3
+        pad 4 4
+        pad 5 5
+    }
+}
+
+// Bourns MF-NSMF020X-2: PTC resettable fuse, 1206, Style 2. The PunderWorks signal-ground link
+// (CAN_GND, and here each serial port's GND) to board GND, sized for a 5 V board.
+// Source: ../datasheets/MF-NSMF.pdf: Vmax 30 V, Imax 60 A, Ihold 0.20 A, Itrip 0.40 A,
+// R1max 3.3 ohm, max time to trip 0.6 s at 1.0 A (p. 1); recommended pads 1.0 x 1.6 mm, 2.0 mm
+// gap (p. 8). Non-polarized.
+part ptc-mf-nsmf020x {
+    symbol "Device:Polyfuse"
+    reference F
+    value "MF-NSMF020X-2"
+    description "PTC resettable fuse, 30 V, 60 A max fault, 0.20 A hold, 1206"
+    datasheet "https://www.bourns.com/docs/Product-Datasheets/mf-nsmf.pdf"
+    manufacturer "Bourns"
+    order mpn="MF-NSMF020X-2" lcsc=C210358 mouser="652-MF-NSMF020X-2" digikey="MF-NSMF020X-2CT-ND"
+
+    pin 1 passive
+    pin 2 passive
+    port a pin=1
+    port b pin=2
+
+    package smd-1206 footprint="BodyController:Bourns_MF-NSMF_1206_Style2" {
+        pad 1 1
+        pad 2 2
+    }
+}
+
+// Würth 60900213421: 2.54 mm closed-top jumper shunt for J_TERM. BOM-only: no pins,
+// outline-only footprint.
+part jumper-shunt {
+    symbol "Connector_Generic:Conn_01x02"
+    reference SH
+    value "Jumper shunt for 2.54mm PinHeader"
+    description "2.54 mm pitch 2-position jumper shunt, closed top"
+    manufacturer "Würth Elektronik"
+    order mpn="60900213421" lcsc=C6823945 mouser="710-60900213421" digikey="732-2678-ND"
+
+    package shunt footprint="BodyController:BOM_Only_JumperShunt" {
+    }
+}
+
+// Vishay SS14-E3/61T: 1 A, 40 V Schottky rectifier in SMA (DO-214AC). Ports follow forward
+// current: a is the anode, b the cathode; the band marks the cathode, KiCad D_SMA pad 1.
+// Source: ../datasheets/SS14-Vishay.pdf: VRRM 40 V, IF(AV) 1.0 A, VF ≤ 0.50 V at 1.0 A,
+// "color band denotes the cathode end".
+part ss14 {
+    symbol "Device:D_Schottky"
+    reference D
+    value SS14
+    description "Schottky diode, 40 V, 1 A, SMA"
+    datasheet "https://www.vishay.com/docs/88746/ss12.pdf"
+    manufacturer "Vishay General Semiconductor"
+    order mpn="SS14-E3/61T" lcsc=C47460
+
+    pin K passive
+    pin A passive
+    port a pin=A
+    port b pin=K
+
+    package sma footprint="Diode_SMD:D_SMA" {
+        pad K 1
+        pad A 2
+    }
+}

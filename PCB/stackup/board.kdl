@@ -1,0 +1,173 @@
+// Body Controller carrier board: an ESP32-C3 SuperMini on sockets, with the PunderWorks CAN bus
+// (SN65HVD230 3.3 V transceiver, two 3-pin JST-XH daisy-chain connectors, jumper-selectable
+// 120 Ω terminator), a 3-pin JST-XH serial port for the WCB, and a 5-pin JST-XH port for the
+// Pololu Mini Maestro with 5 V <-> 3.3 V translation. 5 V in on a WAGO terminal. Requirements,
+// decisions, the GPIO table and the DC bias numbers are in ../README.md.
+use "@stackup/passives"
+use "@stackup/connector/terminal-block"
+use "@stackup/connector/jumper"
+use "./parts.kdl"
+
+// Purchasing: one part number per value, stocked at Mouser and DigiKey (checked 2026-12-07).
+mpn "CC0603KRX7R9BB104" manufacturer="YAGEO" kind=capacitor value="100nF" rated_voltage="50V" {
+    catalog lcsc="C14663"
+}
+mpn "GRM21BR61E106KA73L" manufacturer="Murata Electronics" kind=capacitor value="10µF" rated_voltage="25V" {
+    catalog lcsc="C84416"
+}
+mpn "RC0603FR-0710KL" manufacturer="YAGEO" kind=resistor value="10kΩ" {
+    catalog lcsc="C98220"
+}
+mpn "RC0603FR-074K7L" manufacturer="YAGEO" kind=resistor value="4.7kΩ" {
+    catalog lcsc="C99782"
+}
+mpn "RC0603FR-07100KL" manufacturer="YAGEO" kind=resistor value="100kΩ" {
+    catalog lcsc="C14675"
+}
+mpn "RC0805FR-07120RL" manufacturer="YAGEO" kind=resistor value="120Ω" {
+    catalog lcsc="C114245"
+}
+
+design bodycontroller {
+    stock { packages imperial="0603" }
+
+    match placement {
+        when kind=capacitor
+        when value="100nF"
+        set mpn="CC0603KRX7R9BB104"
+    }
+    match placement {
+        when kind=capacitor
+        when value="10µF"
+        set mpn="GRM21BR61E106KA73L"
+    }
+    match placement {
+        when kind=resistor
+        when value="10kΩ"
+        set mpn="RC0603FR-0710KL"
+    }
+    match placement {
+        when kind=resistor
+        when value="4.7kΩ"
+        set mpn="RC0603FR-074K7L"
+    }
+    match placement {
+        when kind=resistor
+        when value="100kΩ"
+        set mpn="RC0603FR-07100KL"
+    }
+    match placement {
+        when kind=resistor
+        when value="120Ω"
+        set mpn="RC0805FR-07120RL"
+    }
+
+    // ── Power ────────────────────────────────────────────────────────────────────────────
+    // 5 V in on a WAGO terminal through D_IN (reverse-polarity protection) to the SuperMini's
+    // 5V pin. That pin is the module's USB VBUS, so with USB plugged in the host's VBUS sits on
+    // +5V too; D_IN stops it back-feeding the WAGO supply. +5V: 4.75 V less D_IN's ≤ 0.50 V
+    // (VF at 1 A) up to 5.25 V (WAGO less a small drop, or USB VBUS at its upper limit).
+    place wago-2601-1102 J_PWR package=tht hand=#true note="5 V in: pin 1 +5V, pin 2 GND"
+    set J_PWR.1 net.voltage min="4.75V" max="5.25V"   // 5 V ±5%, the stated input
+
+    place ss14 D_IN
+    circuit J_PWR.1 D_IN mcu.5V name="+5V_IN"
+    set mcu.5V net.name "+5V"
+    set mcu.5V net.voltage min="4.25V" max="5.25V"
+
+    place bulk C_5V node=mcu.5V rail=mcu.v5v value="10µF" footprint="Capacitor_SMD:C_0805_2012Metric" \
+        note="bulk at the power entrance, 25 V 0805 for DC-bias margin"
+
+    // ── MCU ──────────────────────────────────────────────────────────────────────────────
+    // The SuperMini's own ME6211 supplies +3V3 for the transceiver and the buffers (~20 mA).
+    // ME6211 ±2% is from memory of the Microne part, not a datasheet, and a clone may fit another
+    // LDO: see README.
+    place esp32-c3-supermini mcu hand=#true note="ESP32-C3 SuperMini, plugs into J_MCU_L / J_MCU_R"
+    set mcu.3V3 net.name "+3V3"
+    set mcu.3V3 net.voltage min="3.2V" max="3.4V"
+
+    // ── CAN ──────────────────────────────────────────────────────────────────────────────
+    // TWAI on GPIO7 (TX) and GPIO10 (RX): no strap role, no pull at reset. The transceiver's D
+    // input has an internal pull-up, so the bus stays recessive while the C3 is in reset. RS tied
+    // to GND: high-speed mode (no slope control).
+    place sn65hvd230 can_xcvr vcc=mcu.v3v3
+    circuit mcu.IO7 can_xcvr.D name="CAN_TX"
+    circuit can_xcvr.R mcu.IO10 name="CAN_RX"
+    circuit can_xcvr.Rs mcu.GND
+    nc can_xcvr.Vref note="VCC/2 reference, unused"
+
+    // PunderWorks CAN standard: pin 1 CAN_GND, 2 CANL, 3 CANH. CAN_GND passes straight from
+    // J_CAN1 to J_CAN2 so the bus ground daisy-chains, and reaches this board's GND only through
+    // F_CAN_GND: if this board's WAGO GND comes off while a CAN cable stays connected, the PTC
+    // trips instead of the JST contact and signal wire carrying another device's return.
+    place jst-xh-3 J_CAN1 hand=#true note="CAN: 1 CAN_GND, 2 CANL, 3 CANH"
+    place jst-xh-3 J_CAN2 hand=#true note="CAN (daisy chain): 1 CAN_GND, 2 CANL, 3 CANH"
+    circuit can_xcvr.CANH J_CAN1.3 J_CAN2.3 name="CANH"
+    circuit can_xcvr.CANL J_CAN1.2 J_CAN2.2 name="CANL"
+    place ptc-mf-nsmf020x F_CAN_GND note="CAN bus ground reference to board GND (PTC limits fault current)"
+    circuit J_CAN1.1 J_CAN2.1 F_CAN_GND.1 name="CAN_GND"
+
+    // Termination: fit the shunt on J_TERM when this node is at an end of the bus.
+    place resistor R_TERM value="120Ω" footprint="Resistor_SMD:R_0805_2012Metric" \
+        note="bus terminator; 0805 for dissipation margin"
+    place jumper J_TERM footprint="Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical" \
+        manufacturer="Würth Elektronik" mpn="61300211121" hand=#true value="TERM"
+    circuit can_xcvr.CANH R_TERM J_TERM can_xcvr.CANL
+
+    // ── WCB serial (UART0) ───────────────────────────────────────────────────────────────
+    // The WCB is a 3.3 V ESP32, so its lines connect directly. RX/TX are named from this board:
+    // the WCB's TX goes to pin 2. GND reaches board GND through a PTC, as on DroidPowerSense.
+    place jst-xh-3 J_WCB hand=#true note="WCB serial: 1 GND, 2 RX (into this board), 3 TX (out)"
+    circuit J_WCB.2 mcu.IO20 name="WCB_RX"
+    circuit mcu.IO21 J_WCB.3 name="WCB_TX"
+    place ptc-mf-nsmf020x F_WCB_GND note="WCB serial ground to board GND (PTC limits fault current)"
+    circuit J_WCB.1 F_WCB_GND.1 name="WCB_GND"
+
+    // ── Maestro serial (UART1) + RST/ERR ─────────────────────────────────────────────────
+    // Pololu Mini Maestro user's guide §5.b: TX is 0-5 V TTL, ERR is driven high (5 V) with the
+    // red LED, RX is "not guaranteed to read 3.3V as high" (boost above 4 V), RST is pulled high
+    // internally and driven low to reset.
+    place jst-xh-5 J_MAESTRO hand=#true \
+        note="Maestro: 1 GND, 2 RX (Maestro TX in), 3 TX (to Maestro RX), 4 RST, 5 ERR"
+    place ptc-mf-nsmf020x F_MAE_GND note="Maestro serial ground to board GND (PTC limits fault current)"
+    circuit J_MAESTRO.1 F_MAE_GND.1 name="MAE_GND"
+
+    // In: Maestro TX and ERR (0-5 V) -> U_MAE_IN (3.3 V buffer, 5.5 V tolerant inputs) -> C3.
+    // The pulls give each input a rest level with the cable unplugged: TX idles high, ERR low
+    // (no error).
+    place sn74lvc2g34 U_MAE_IN vcc=mcu.v3v3
+    circuit J_MAESTRO.2 U_MAE_IN.1A name="MAE_TX_5V"
+    circuit U_MAE_IN.1Y mcu.IO3 name="MAE_TX"
+    circuit J_MAESTRO.5 U_MAE_IN.2A name="MAE_ERR_5V"
+    circuit U_MAE_IN.2Y mcu.IO6 name="MAE_ERR"
+    place pull-up R_MAE_TX node=U_MAE_IN.1A rail=mcu.v3v3 value="100kΩ" note="Maestro TX idle-high when unplugged"
+    place pull-down R_MAE_ERR node=U_MAE_IN.2A rail=mcu.v3v3 value="100kΩ" note="ERR reads 'no error' when unplugged"
+
+    // Out: C3 -> U_MAE_OUT (open-drain, outputs tolerate 5.5 V) -> Maestro RX and RST.
+    // RX gets a 4.7 kΩ pull-up to +5V, so it swings to +5V (≥ 4.25 V) as Pololu asks. RST has no
+    // pull-up here: the Maestro's own holds it high, and the open drain only pulls it low.
+    // GPIO4 and GPIO5 float while the C3 is in reset (datasheet Table 2-1), so 10 kΩ pull-ups
+    // hold the buffer inputs high: Maestro RX idles and RST is released.
+    place sn74lvc2g07 U_MAE_OUT vcc=mcu.v3v3
+    circuit mcu.IO4 U_MAE_OUT.1A name="MAE_RX"
+    circuit U_MAE_OUT.1Y J_MAESTRO.3 name="MAE_RX_5V"
+    circuit mcu.IO5 U_MAE_OUT.2A name="MAE_RST"
+    circuit U_MAE_OUT.2Y J_MAESTRO.4 name="MAE_RST_5V"
+    place pull-up R_MAE_RX_5V node=U_MAE_OUT.1Y rail=mcu.v5v value="4.7kΩ" note="Maestro RX high level: +5V"
+    place pull-up R_MAE_RX node=mcu.IO4 rail=mcu.v3v3 value="10kΩ" note="Maestro RX idle while the C3 is in reset"
+    place pull-up R_MAE_RST node=mcu.IO5 rail=mcu.v3v3 value="10kΩ" note="Maestro RST released while the C3 is in reset"
+
+    // ── Ground ───────────────────────────────────────────────────────────────────────────
+    circuit mcu.GND J_PWR.2 F_CAN_GND.2 F_WCB_GND.2 F_MAE_GND.2 name="GND"
+
+    // ── Spares ───────────────────────────────────────────────────────────────────────────
+    nc mcu.IO0 mcu.IO1 mcu.IO2 note="spare"
+    nc mcu.IO8 note="strap; the module's blue LED and pull-up (firmware STATUS_LED)"
+    nc mcu.IO9 note="strap; the module's BOOT button and pull-up"
+
+    // ── BOM-only parts (placed last so references don't shift) ───────────────────────────
+    // The sockets' pins use the SuperMini footprint's holes.
+    place mcu-socket-1x8 J_MCU_L hand=#true note="SuperMini GPIO5-GPIO21 row"
+    place mcu-socket-1x8 J_MCU_R hand=#true note="SuperMini 5V-GPIO0 row"
+    place jumper-shunt SH_TERM hand=#true note="For J_TERM: fit on the bus-end boards only"
+}
