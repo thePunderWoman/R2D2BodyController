@@ -48,8 +48,8 @@ The electrical design is Stackup KDL, not KiCad schematics (there are none). Har
   so the sync keeps them out of the position files and the assembly BOM. Don't set those
   attributes by hand.
 - CI (`.github/workflows/ci.yml`) runs the Cargo-locked Stackup check (`ci/stackup/`, CLI
-  0.3.0) and the PCB sync check (`ci/check_pcb_sync.py`, against the Stackup v0.3.0 KiCad
-  plugin) on changes to `PCB/`, `ci/` or `manifest.kdl`. The only required check on `main`
+  0.3.0), the purchasing BOM export, the PCB sync check (`ci/check_pcb_sync.py`, against the
+  Stackup v0.3.0 KiCad plugin) and KiCad DRC (errors and unconnected items) on changes to `PCB/`, `ci/` or `manifest.kdl`. The only required check on `main`
   should be `CI Result`; add any new job to its `needs` list.
 - Export the purchasing BOM with
   `stackup bom PCB/stackup/board.kdl --locked -o bodycontroller-bom.csv`. Keep `value=`

@@ -37,9 +37,9 @@ jobs:
   # committed PCB from the design would change it, so the KDL and
   # PCB/BodyController.kicad_pcb can't drift apart. The sync check applies
   # the Stackup KiCad plugin to the board in memory with KiCad 10's Python and
-  # never saves.
+  # never saves. Then it exports the purchasing BOM and runs KiCad's DRC.
   stackup:
-    name: Stackup Design + PCB Sync
+    name: Stackup Design + PCB Sync + DRC
     needs: changes
     if: needs.changes.outputs.pcb == 'true'
     runs-on: ubuntu-24.04
@@ -60,6 +60,10 @@ jobs:
 
       - name: Check Stackup design
         run: cargo +1.96.0 run --locked --manifest-path ci/stackup/Cargo.toml -- check PCB/stackup/board.kdl --locked
+
+      # Fails if any part lacks what the fab needs to buy it (MPN, manufacturer and so on).
+      - name: Check purchasing BOM
+        run: cargo +1.96.0 run --locked --manifest-path ci/stackup/Cargo.toml -- bom PCB/stackup/board.kdl --locked -o /tmp/bodycontroller-bom.csv
 
       # Only what the sync check needs: pcbnew and its Python module (`kicad`) and the stock
       # footprints (`kicad-footprints`, in case the plugin has to load one). `--install-recommends`
@@ -119,6 +123,23 @@ jobs:
           /usr/bin/python3 ci/check_pcb_sync.py PCB/BodyController.kicad_pcb \
             --stackup ci/stackup/target/debug/bodycontroller-stackup-check \
             --plugin-dir stackup-tool/kicad-plugin
+
+      # KiCad's design rule check on the committed board, zones refilled in memory (the board
+      # isn't saved). Errors only: warnings such as a footprint differing from the stock library
+      # depend on the runner's kicad-footprints version, not on the board. Unconnected items
+      # count as violations. The full report is kept as an artifact.
+      - name: Run DRC
+        run: |
+          kicad-cli pcb drc --severity-error --exit-code-violations --refill-zones \
+            -o drc.rpt PCB/BodyController.kicad_pcb
+
+      - name: Upload DRC report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: drc-report
+          path: drc.rpt
+          if-no-files-found: ignore
 
   # ── Single required check ─────────────────────────────────────────────────
   # The one status check to require on main. Jobs above may be skipped when a
