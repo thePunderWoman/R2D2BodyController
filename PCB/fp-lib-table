@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "BodyController") (type "KiCad") (uri "${KIPRJMOD}/libraries/BodyController.pretty") (options "") (descr "Project footprints"))
+)
