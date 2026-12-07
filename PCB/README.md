@@ -198,6 +198,7 @@ rerouting: it only fills gaps, and it refills the zones before and after.
 Silkscreen: the serial pin labels and the VIO jumpers' 3V3/5V labels are 1.0 mm high but 0.8 mm
 wide, so they don't run together at 2.5 mm pitch. Hand-placed parts (connectors, jumpers, the
 SuperMini) carry no reference on the silkscreen: they're not placed by the assembler, and the
-function labels (SERIAL, CAN, TERM, pin names) identify them. The WAGO input is marked with 2 mm
-`+` and `-` above its pins. DRC
+function labels (SERIAL, CAN, TERM, pin names) identify them. Labels go outside the parts' bodies
+so they can still be read once the parts are fitted: the WAGO input's `+5V` and `GND` sit above
+its courtyard, over their pins. DRC
 is clean: no violations, no unconnected items.
