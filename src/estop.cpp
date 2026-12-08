@@ -3,6 +3,7 @@
 #include "config.h"
 #include "bus.h"
 #include "maestro.h"
+#include "serial_commands.h"
 
 void softReset() { ESP.restart(); }
 
@@ -19,49 +20,19 @@ void performEStop() {
 
   digitalWrite(STATUS_LED, HIGH); // solid on = estopped; send RESET to clear
 
-  char buf[16];
-  uint8_t idx = 0;
+  // Same line reader as everything else, so a line already partly read
+  // isn't lost; only BD:RESET gets out of here.
+  LineReader& reader = commandRunner().reader();
   while (true) {
     if (COMMAND_SERIAL.available()) {
-      char c = COMMAND_SERIAL.read();
-      if (c == '\n' || c == '\r') {
-        if (idx > 0) {
-          buf[idx] = '\0';
-          idx = 0;
-          if (strcmp(buf, "BD:RESET") == 0) softReset();
-        }
-      } else if (idx < sizeof(buf) - 1) {
-        buf[idx++] = c;
+      if (reader.feed((char)COMMAND_SERIAL.read()) &&
+          strcmp(reader.line(), "BD:RESET") == 0) {
+        softReset();
       }
     }
   }
 }
 
-bool checkForEstop() {
-  static char buf[16];
-  static uint8_t idx = 0;
-
-  while (COMMAND_SERIAL.available()) {
-    char c = COMMAND_SERIAL.read();
-    if (c == '\n' || c == '\r') {
-      if (idx > 0) {
-        buf[idx] = '\0';
-        idx = 0;
-        if (strcmp(buf, "BD:ESTOP") == 0) return true;
-      }
-    } else if (idx < sizeof(buf) - 1) {
-      buf[idx++] = c;
-    }
-  }
-  return false;
-}
-
-void waitTime(unsigned long duration)
-{
-  unsigned long endTime = millis() + duration;
-  while (millis() < endTime)
-  {
-    if (checkForEstop()) performEStop(); // never returns
-    releaseIdleServos(); // sequences spend most of their time in here, not loop()
-  }
+bool waitTime(unsigned long duration) {
+  return commandRunner().wait(duration);
 }

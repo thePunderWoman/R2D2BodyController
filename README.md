@@ -31,13 +31,20 @@ src/
   vocalizer.cpp                HCR Vocalizer play*()/emote wrappers
   doors.cpp                    Door/utility-arm open-close toggles + their shared state
   sequences.cpp                Performance sequences (audio + panel lights + periscope + servos)
-  estop.cpp                    ESTOP + waitTime() (the ESTOP-watching blocking delay)
-  serial_commands.cpp          Serial command parsing + BD:COMMAND dispatch table
+  estop.cpp                    ESTOP + waitTime() (the interruptible blocking delay)
+  serial_commands.cpp          Serial command dispatch table + the CommandRunner's hardware adapter
+  logic/                       Hardware-free logic, unit-tested natively (see Building):
+    line_reader.cpp              the one serial line reader
+    command_runner.cpp           line classification + "newest command wins" preemption
+    body_pose.cpp                door/arm flags, all-panels moves, abort cleanup
   web_page.cpp                 Wireless (OTA) firmware update page + WiFi AP/WebServer setup
 include/
   config.h                     Pin assignments, servo positions/speeds, firmware identity (no code)
   bus.h, maestro.h, vocalizer.h, doors.h, sequences.h, estop.h,
   serial_commands.h, web_page.h    One header per src/*.cpp above
+  logic/                       Headers for src/logic/
+test/
+  test_logic/                  Native unit tests (pio test -e native)
 lib/
   HumanCyborgRelationsAPI/     HCR Vocalizer audio + emotion API
 ```
@@ -58,6 +65,7 @@ This project uses [PlatformIO](https://platformio.org/). Target environment is `
 ```bash
 pio run              # build
 pio run -t upload    # upload over USB
+pio test -e native   # unit tests, on this computer (no hardware)
 ```
 
 The first flash after any partition-table change (e.g. pulling this repo
@@ -74,6 +82,7 @@ Three command styles arrive on UART0, all originating from the WCB:
 | Command | Description |
 |---|---|
 | `ESTOP` | Release every servo (goes limp/unpowered) and block forever (see below) |
+| `STOP` | Stop whatever the body is doing: interrupt a running sequence, stop the sound, close every door and arm, put the panel lights back to normal (see "Newest command wins" below) |
 | `WIFI` / `WIFI0` / `WIFI1` | Toggle / disable / enable the WiFi AP + OTA update server — starts on at boot, turn off to cut RF noise during a show. Matches the `#APWIFI[0\|1]` / `#PWIFI[0\|1]` convention on AstroPixelsPlus and the Periscope |
 | `RESET` | Close all doors/arms, reset vocalizer |
 | `MRESET` | Hard-reset just the Maestro's own microcontroller (RST line) — for when it's stopped responding to serial entirely and a normal `RESET` can't reach it |
@@ -141,9 +150,43 @@ starts off), so this board no longer needs to defensively resend `ALLOFF`
 a few seconds after power-on — the boot-time race that used to require that
 workaround is resolved on the RGB-DPL side.
 
+### Newest command wins
+
+A new command interrupts a running body sequence instead of being dropped or
+held until the sequence ends. While a sequence waits (`waitTime()`), each
+complete line is handled as soon as it arrives:
+
+| Line | Mid-sequence |
+|---|---|
+| `BD:ESTOP` | ESTOP at once, exactly as below; no cleanup |
+| `BD:STOP` | Interrupts, then runs the abort cleanup and nothing else |
+| any other `BD:` command in the table, `:OP`/`:CL`/`:SE` | Interrupts, runs the abort cleanup, then runs the new command |
+| `CB<val>` / `DP<val>`, `BD:WIFI…` | Run in place; the sequence carries on |
+| anything else (unknown `BD:` names, the dome's `dome=…` lines) | Ignored |
+
+The interrupted sequence returns at its next step, so the new command starts
+right away (within one loop pass), not when the old sequence would have
+finished.
+
+**Abort cleanup** (`stopEverything()`, also run by every `BD:STOP`, whether or
+not a sequence is running):
+- Panel lights back to normal: `SCHEME CLASSIC`, `PERSONALITY NORMAL`,
+  `CBIMODE 0`, then `ALLOFF`.
+- Every door and arm sent to closed (resetServos() speeds) and every flag set
+  closed. It doesn't wait: a following command that moves the same servos
+  just retargets them.
+- `resetVocalizer()`: stops the WAV and turns muse back on.
+- Status LED off.
+- Periscope: `:PH` (home), but only if `VADER`, `DISCO` or `ALARM` started a
+  periscope routine that may still be running (its `:PW` wait plus 10 s).
+  `:PH` raises the periscope before lowering it, so it isn't sent otherwise.
+
+All serial input goes through one line reader, so a line that starts arriving
+during a sequence and finishes after it still arrives whole.
+
 ### ESTOP
 
-`BD:ESTOP` (or `ESTOP` arriving mid-sequence) sets every servo's target to 0,
+`BD:ESTOP` (whether idle or mid-sequence) sets every servo's target to 0,
 which tells the Maestro to stop pulsing those channels entirely — servos go
 limp/unpowered rather than being held in place — then blocks forever. The
 only way out is power-cycling or sending `BD:RESET`, which reboots the board via

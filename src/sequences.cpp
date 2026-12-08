@@ -6,6 +6,11 @@
 #include "doors.h"
 #include "vocalizer.h"
 
+// How long past a periscope routine's own :PW wait stopEverything() should
+// still home the periscope: time to raise it, plus slack. Past that, the
+// routine's trailing :PH has lowered it already.
+static const unsigned long PERISCOPE_SLACK_MS = 10000;
+
 // Events
 void Leia() {
   digitalWrite(STATUS_LED, HIGH);
@@ -15,7 +20,7 @@ void Leia() {
 
   playLeia();
 
-  waitTime(3000); // wait 3 seconds
+  if (!waitTime(3000)) return; // wait 3 seconds
   enableMuse();
 
   digitalWrite(STATUS_LED, LOW);
@@ -29,7 +34,7 @@ void LeiaFull() {
 
   playLeia();
 
-  waitTime(40000); // wait 40 seconds
+  if (!waitTime(40000)) return; // wait 40 seconds
   enableMuse();
 
   digitalWrite(STATUS_LED, LOW);
@@ -40,6 +45,7 @@ void Vader() {
 
   // set the periscope to the up position, lights to sith mode, and rotate
   sendBusCommand(":PL4:PP100:PR30:PW60:PH");
+  notePeriscopeRoutine(60000UL + PERISCOPE_SLACK_MS);
 
   playVader();
 
@@ -58,6 +64,7 @@ void Disco() {
 
   // set the periscope to the up position, lights to sparkle mode, and rotate
   sendBusCommand(":PL7:PP100:PR30:PW14:PH");
+  notePeriscopeRoutine(14000UL + PERISCOPE_SLACK_MS);
 
   playDisco();
 
@@ -114,7 +121,7 @@ void Cantina() {
   // Even positions (LEFT, CBI) open while odd positions (DATA, RIGHT) close, then flip.
   const unsigned long BEAT_MS = 923; // every 2 beats at 130 BPM
   const unsigned long DURATION = 15000; // matches the 15-second clip length
-  waitTime(88);
+  if (!waitTime(88)) return;
   const int CANTINA_SPEED = 200;        // fast enough to land on the beat
 
   const int TOP_ARM_HALF   = (TOP_ARM_OPEN    + TOP_ARM_CLOSE)    / 2; // ~1215
@@ -145,7 +152,7 @@ void Cantina() {
       moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_HALF, CANTINA_SPEED);
     }
     evenOpen = !evenOpen;
-    waitTime(BEAT_MS);
+    if (!waitTime(BEAT_MS)) return;
   }
 
   // Close everything and clean up
@@ -156,7 +163,7 @@ void Cantina() {
   moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED);
   moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED);
 
-  waitTime(1000);
+  if (!waitTime(1000)) return;
 
   sendPanelLightCommand("SCHEME CLASSIC");
   sendPanelLightCommand("ALLOFF");
@@ -203,10 +210,10 @@ void overload() {
     uint8_t pi = order[i];
     int pos = panelClose[pi] + (long)(panelOpen[pi] - panelClose[pi]) * random(10, 51) / 100;
     moveServo(panels[pi], pos, OVERLOAD_DRIFT_SPEED);
-    waitTime(random(400, 900));
+    if (!waitTime(random(400, 900))) return;
   }
 
-  waitTime(2500); // hold the glitched pose
+  if (!waitTime(2500)) return; // hold the glitched pose
 
   // Snap closed
   for (uint8_t i = 0; i < count; i++) {
@@ -216,7 +223,7 @@ void overload() {
   sendPanelLightCommand("CBIMODE 0");
   sendPanelLightCommand("ALLOFF");
 
-  waitTime(800);
+  if (!waitTime(800)) return;
 
   doorsOpen = false;
   leftDoorOpen = false;
@@ -236,6 +243,7 @@ void alarm() {
 
   // set the periscope to the up position, lights to sith mode, and rotate
   sendBusCommand(":PL4:PP100:PR30:PW9:PH");
+  notePeriscopeRoutine(9000UL + PERISCOPE_SLACK_MS);
 
   playImperialAlarm();
 
@@ -272,17 +280,17 @@ void heart() {
   for (int i = 0; i < 3; i++) {
     // lift then snap shut — first thump; flash heart on the snap
     moveServo(CBI_DOOR, HEARTBEAT_LIFT_1, HEARTBEAT_SPEED);
-    waitTime(120);
+    if (!waitTime(120)) return;
     moveServo(CBI_DOOR, CBI_DOOR_CLOSE, HEARTBEAT_SPEED);
-    waitTime(100);
+    if (!waitTime(100)) return;
 
     // lift then snap shut — second thump (softer); flash heart on the snap
     moveServo(CBI_DOOR, HEARTBEAT_LIFT_2, HEARTBEAT_SPEED);
-    waitTime(100);
+    if (!waitTime(100)) return;
     moveServo(CBI_DOOR, CBI_DOOR_CLOSE, HEARTBEAT_SPEED);
 
     // pause between heartbeat pairs
-    waitTime(700);
+    if (!waitTime(700)) return;
   }
 
   sendPanelLightCommand("CBIMODE 0");
@@ -313,18 +321,18 @@ void Flutter() {
   // Wave open, right to left, each door lifting halfway
   for (uint8_t i = 0; i < 4; i++) {
     moveServo(doors[i], doorHalf[i], FLUTTER_SPEED);
-    waitTime(FLUTTER_STAGGER_MS);
+    if (!waitTime(FLUTTER_STAGGER_MS)) return;
   }
 
-  waitTime(FLUTTER_HOLD_MS); // hold halfway open
+  if (!waitTime(FLUTTER_HOLD_MS)) return; // hold halfway open
 
   // Wave close, right to left
   for (uint8_t i = 0; i < 4; i++) {
     moveServo(doors[i], doorClose[i], FLUTTER_SPEED);
-    waitTime(FLUTTER_STAGGER_MS);
+    if (!waitTime(FLUTTER_STAGGER_MS)) return;
   }
 
-  waitTime(500); // wait on last door to reach position
+  if (!waitTime(500)) return; // wait on last door to reach position
 
   sendPanelLightCommand("ALLOFF");
 
@@ -363,7 +371,7 @@ void Scream() {
     moveServo(TOP_UTIL_ARM, 1250, 255);
     moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, 255);
 
-    waitTime(150);
+    if (!waitTime(150)) return;
 
     moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, SCREAM_SPEED);
     moveServo(DATA_DOOR, DATA_DOOR_CLOSE, SCREAM_SPEED);
@@ -374,7 +382,7 @@ void Scream() {
     moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, 255); // open at moderate speed
     moveServo(BOTTOM_UTIL_ARM, 1250, 255); // 0=open all the way
 
-    waitTime(150);
+    if (!waitTime(150)) return;
 
   }
 
@@ -390,7 +398,7 @@ void Scream() {
   sendPanelLightCommand("PERSONALITY NORMAL");
   sendPanelLightCommand("ALLOFF");
 
-  waitTime(1000); // wait on arm to reach position
+  if (!waitTime(1000)) return; // wait on arm to reach position
 
   doorsOpen = false;
   leftDoorOpen = false;
