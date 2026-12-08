@@ -18,13 +18,11 @@ void softReset();
 // interrupted. Never returns.
 void performEStop();
 
-// Watches for "BD:ESTOP" arriving mid-sequence, using its own local buffer —
-// deliberately separate from readSerial()'s, so this can't affect the
-// timing of any other command. Any other completed line seen here is just
-// discarded; ESTOP needs to be instant, everything else can wait its turn.
-bool checkForEstop();
-
-// Blocking delay used throughout the sequences — checks for ESTOP and
-// releases idle servos while it waits, since sequences spend most of their
+// Blocking delay used throughout the sequences. While it waits it reads the
+// serial line (through the one CommandRunner): BD:ESTOP stops at once, CB/DP
+// and BD:WIFI run in place, and any other known command interrupts. Returns
+// true when the full duration has passed, or false as soon as a command
+// interrupts; the caller must then return without moving anything else.
+// Releases idle servos while it waits, since sequences spend most of their
 // time in here rather than in loop().
-void waitTime(unsigned long duration);
+bool waitTime(unsigned long duration);

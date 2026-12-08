@@ -9,6 +9,7 @@
 #include "sequences.h"
 #include "vocalizer.h"
 #include "web_page.h"
+#include "logic/command_runner.h"
 
 unsigned long loopTime; // Time variable
 
@@ -36,56 +37,46 @@ static void doDPLEDCommand(long val) {
 static void doMarcduinoOpen(uint8_t panel) {
   switch (panel) {
     case 0:
-      moveServo(TOP_UTIL_ARM, TOP_ARM_OPEN, UTILITYARMSSPEED2);
-      moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_OPEN, UTILITYARMSSPEED2);
-      moveServo(LEFT_DOOR, LEFT_DOOR_OPEN, DOOR_OPEN_SPEED);
-      moveServo(RIGHT_DOOR, RIGHT_DOOR_OPEN, DOOR_OPEN_SPEED);
-      moveServo(CBI_DOOR, CBI_DOOR_OPEN, DOOR_OPEN_SPEED);
-      moveServo(DATA_DOOR, DATA_DOOR_OPEN, DOOR_OPEN_SPEED);
-      sendPanelLightCommand("ALLON");
-      waitTime(900);
-      topUtilityArmOpen = true; bottomUtilityArmOpen = true; utilityArmOpen = true;
-      leftDoorOpen = true; rightDoorOpen = true;
-      cbiDoorOpen = true; dataDoorOpen = true;
-      doorsOpen = true; cbi_dataOpen = true;
+      moveAllPanels(bodyOutputs, doorFlags, OPEN_ALL_TARGETS, NBR_SERVOS, true);
+      if (!waitTime(900)) return;
       break;
     case 1:
       if (topUtilityArmOpen) return;
       topUtilityArmOpen = true;
       moveServo(TOP_UTIL_ARM, TOP_ARM_OPEN, UTILITYARMSSPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 2:
       if (bottomUtilityArmOpen) return;
       bottomUtilityArmOpen = true;
       moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_OPEN, UTILITYARMSSPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 3:
       if (leftDoorOpen) return;
       leftDoorOpen = true;
       moveServo(LEFT_DOOR, LEFT_DOOR_OPEN, DOOR_OPEN_SPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 4:
       if (rightDoorOpen) return;
       rightDoorOpen = true;
       moveServo(RIGHT_DOOR, RIGHT_DOOR_OPEN, DOOR_OPEN_SPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 5:
       if (cbiDoorOpen) return;
       cbiDoorOpen = true;
       sendPanelLightCommand("CBION");
       moveServo(CBI_DOOR, CBI_DOOR_OPEN, DOOR_OPEN_SPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 6:
       if (dataDoorOpen) return;
       dataDoorOpen = true;
       sendPanelLightCommand("DPON");
       moveServo(DATA_DOOR, DATA_DOOR_OPEN, DOOR_OPEN_SPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
   }
 }
@@ -93,56 +84,46 @@ static void doMarcduinoOpen(uint8_t panel) {
 static void doMarcduinoClose(uint8_t panel) {
   switch (panel) {
     case 0:
-      moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED);
-      moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED);
-      moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-      moveServo(RIGHT_DOOR, RIGHT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-      moveServo(CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-      moveServo(DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-      sendPanelLightCommand("ALLOFF");
-      waitTime(900);
-      topUtilityArmOpen = false; bottomUtilityArmOpen = false; utilityArmOpen = false;
-      leftDoorOpen = false; rightDoorOpen = false;
-      cbiDoorOpen = false; dataDoorOpen = false;
-      doorsOpen = false; cbi_dataOpen = false;
+      moveAllPanels(bodyOutputs, doorFlags, MARCDUINO_CLOSE_ALL_TARGETS, NBR_SERVOS, false);
+      if (!waitTime(900)) return;
       break;
     case 1:
       if (!topUtilityArmOpen) return;
       topUtilityArmOpen = false;
       moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 2:
       if (!bottomUtilityArmOpen) return;
       bottomUtilityArmOpen = false;
       moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 3:
       if (!leftDoorOpen) return;
       leftDoorOpen = false;
       moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 4:
       if (!rightDoorOpen) return;
       rightDoorOpen = false;
       moveServo(RIGHT_DOOR, RIGHT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 5:
       if (!cbiDoorOpen) return;
       cbiDoorOpen = false;
       sendPanelLightCommand("CBIOFF");
       moveServo(CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
     case 6:
       if (!dataDoorOpen) return;
       dataDoorOpen = false;
       sendPanelLightCommand("DPOFF");
       moveServo(DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-      waitTime(900);
+      if (!waitTime(900)) return;
       break;
   }
 }
@@ -157,32 +138,6 @@ static void doMarcduinoCommand(const char* cmd) {
     switch (atoi(cmd + 2)) {
       case 0: resetServos(); break;
       case 1: Scream(); break;
-    }
-  }
-}
-
-void readSerial() {
-  static char buf[32];
-  static uint8_t idx = 0;
-
-  while (COMMAND_SERIAL.available()) {
-    char c = COMMAND_SERIAL.read();
-    if (c == '\n' || c == '\r') {
-      if (idx > 0) {
-        buf[idx] = '\0';
-        if (strncmp(buf, "BD:", 3) == 0) {
-          doCommand(buf + 3);
-        } else if (strncmp(buf, "CB", 2) == 0) {
-          doCBILEDCommand(atol(buf + 2));
-        } else if (strncmp(buf, "DP", 2) == 0) {
-          doDPLEDCommand(atol(buf + 2));
-        } else if (buf[0] == ':') {
-          doMarcduinoCommand(buf + 1);
-        }
-        idx = 0;
-      }
-    } else if (idx < sizeof(buf) - 1) {
-      buf[idx++] = c;
     }
   }
 }
@@ -208,11 +163,11 @@ struct SerialCommand {
 };
 
 // BD:COMMAND dispatch table. To add a new command, add one line here — no
-// other change needed. WIFI is the one exception, handled separately below
-// since it takes a variable suffix (WIFI/WIFI0/WIFI1) rather than matching
-// a single fixed string.
+// other change needed; a name in this table also interrupts a running
+// sequence (see logic/command_runner.h). ESTOP, STOP and WIFI aren't here:
+// the CommandRunner handles ESTOP and STOP itself, and WIFI is matched by
+// prefix below since it takes a variable suffix (WIFI/WIFI0/WIFI1).
 static const SerialCommand COMMAND_TABLE[] = {
-  {"ESTOP", performEStop},
   {"MRESET", doMaestroReset},
   {"RESET", doReset},
   {"VADER", Vader},
@@ -247,6 +202,13 @@ static const SerialCommand COMMAND_TABLE[] = {
 };
 static const size_t COMMAND_TABLE_LEN = sizeof(COMMAND_TABLE) / sizeof(COMMAND_TABLE[0]);
 
+static bool isKnownBdCommand(const char* name) {
+  for (size_t i = 0; i < COMMAND_TABLE_LEN; i++) {
+    if (strcmp(name, COMMAND_TABLE[i].name) == 0) return true;
+  }
+  return false;
+}
+
 void doCommand(const char* cmd) {
   loopTime = millis();
   DEBUG_PRINT(F("Serial command: "));
@@ -279,6 +241,37 @@ void doCommand(const char* cmd) {
       return;
     }
   }
-
-  digitalWrite(STATUS_LED, LOW);
 }
+
+// Runs one complete line the CommandRunner classified as Preempt or Inline.
+static void dispatchLine(const char* line) {
+  if (strncmp(line, "BD:", 3) == 0) {
+    doCommand(line + 3);
+  } else if (strncmp(line, "CB", 2) == 0) {
+    doCBILEDCommand(atol(line + 2));
+  } else if (strncmp(line, "DP", 2) == 0) {
+    doDPLEDCommand(atol(line + 2));
+  } else if (line[0] == ':') {
+    doMarcduinoCommand(line + 1);
+  }
+}
+
+// Thin adapter from the hardware-free CommandRunner to the real UART.
+class FirmwareRunnerIO : public RunnerIO {
+ public:
+  unsigned long now() override { return millis(); }
+  int readByte() override {
+    return COMMAND_SERIAL.available() ? COMMAND_SERIAL.read() : -1;
+  }
+  void idle() override { releaseIdleServos(); }
+  void dispatch(const char* line) override { dispatchLine(line); }
+  void estop() override { performEStop(); }
+  void cleanup() override { stopEverything(); }
+};
+
+static FirmwareRunnerIO runnerIO;
+static CommandRunner runner(runnerIO, isKnownBdCommand);
+
+CommandRunner& commandRunner() { return runner; }
+
+void readSerial() { runner.poll(); }

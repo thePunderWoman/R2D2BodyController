@@ -9,14 +9,15 @@ on:
 jobs:
   # ── Which parts of the repo did this change touch? ────────────────────────
   # PRs only run the jobs relevant to what they change. Pushes to main always
-  # run everything. Editing this workflow counts as every area. Firmware jobs
-  # would join here; firmware isn't built in CI yet
-  # (it needs include/wcb_secrets.h, which is gitignored).
+  # run everything. Editing this workflow counts as every area. The firmware
+  # itself isn't built in CI yet (it needs include/wcb_secrets.h, which is
+  # gitignored); its hardware-free logic is unit-tested natively.
   changes:
     name: Detect Changed Areas
     runs-on: ubuntu-latest
     outputs:
       pcb: ${{ github.event_name != 'pull_request' || steps.filter.outputs.pcb == 'true' }}
+      firmware: ${{ github.event_name != 'pull_request' || steps.filter.outputs.firmware == 'true' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -28,6 +29,12 @@ jobs:
               - 'PCB/**'
               - 'ci/**'
               - 'manifest.kdl'
+              - '.github/workflows/ci.yml'
+            firmware:
+              - 'src/**'
+              - 'include/**'
+              - 'test/**'
+              - 'platformio.ini'
               - '.github/workflows/ci.yml'
 
   # ── Stackup hardware design ───────────────────────────────────────────────
@@ -141,6 +148,30 @@ jobs:
           path: drc.rpt
           if-no-files-found: ignore
 
+  # ── Firmware unit tests ───────────────────────────────────────────────────
+  # The hardware-free logic in src/logic/ (line reader, command preemption,
+  # abort cleanup), built and run on the runner by PlatformIO's native env.
+  # Needs no hardware and no wcb_secrets.h.
+  firmware-tests:
+    name: Firmware Unit Tests
+    needs: changes
+    if: needs.changes.outputs.firmware == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Run native tests
+        run: pio test -e native
+
   # ── Single required check ─────────────────────────────────────────────────
   # The one status check to require on main. Jobs above may be skipped when a
   # PR doesn't touch their area; this job always runs and fails if any job
@@ -149,7 +180,7 @@ jobs:
   ci-result:
     name: CI Result
     if: always()
-    needs: [changes, stackup]
+    needs: [changes, stackup, firmware-tests]
     runs-on: ubuntu-latest
 
     steps:
