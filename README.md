@@ -37,6 +37,7 @@ src/
     line_reader.cpp              the one serial line reader
     command_runner.cpp           line classification + "newest command wins" preemption
     body_pose.cpp                door/arm flags, all-panels moves, abort cleanup
+    arm_trigger.cpp              utility-arm trigger (TOPARMPCT/BOTARMPCT/UARMSPCT) state and math
   web_page.cpp                 Wireless (OTA) firmware update page + WiFi AP/WebServer setup
 include/
   config.h                     Pin assignments, servo positions/speeds, firmware identity (no code)
@@ -90,6 +91,7 @@ Three command styles arrive on UART0, all originating from the WCB:
 | `DOORS` | Toggle all four doors |
 | `UARMS` | Toggle both utility arms |
 | `TOPARM` / `BOTARM` | Toggle individual utility arms |
+| `TOPARMPCT<n>` / `BOTARMPCT<n>` / `UARMSPCT<n>` | Move the top / bottom / both utility arms to `n` percent open (0–100), for an analog trigger (see "Utility-arm trigger" below) |
 | `LDOOR` / `RDOOR` | Toggle left/right front doors |
 | `CBIDOOR` / `DATADOOR` | Toggle CBI / Data Panel doors |
 | `CBIDATADOOR` | Toggle CBI and Data Panel doors together |
@@ -160,7 +162,7 @@ complete line is handled as soon as it arrives:
 |---|---|
 | `BD:ESTOP` | ESTOP at once, exactly as below; no cleanup |
 | `BD:STOP` | Interrupts, then runs the abort cleanup and nothing else |
-| any other `BD:` command in the table, `:OP`/`:CL`/`:SE` | Interrupts, runs the abort cleanup, then runs the new command |
+| any other `BD:` command in the table, `:OP`/`:CL`/`:SE`, a well-formed `BD:TOPARMPCT`/`BOTARMPCT`/`UARMSPCT` | Interrupts, runs the abort cleanup, then runs the new command |
 | `CB<val>` / `DP<val>`, `BD:WIFI…` | Run in place; the sequence carries on |
 | anything else (unknown `BD:` names, the dome's `dome=…` lines) | Ignored |
 
@@ -184,6 +186,36 @@ not a sequence is running):
 All serial input goes through one line reader, so a line that starts arriving
 during a sequence and finishes after it still arrives whole.
 
+### Utility-arm trigger
+
+`BD:TOPARMPCT<n>`, `BD:BOTARMPCT<n>` and `BD:UARMSPCT<n>` give an analog
+trigger (Amidala streams one at about 20 Hz) direct control of the utility
+arms, like the dome's `DM:PIEPCT` / `DM:WAVEPCT`. `n` is 1–3 decimal digits,
+nothing else (no sign or spaces); above 100 clamps to 100, anything malformed
+is ignored. 0 is the arm's `*_ARM_CLOSE` position, 100 its `*_ARM_OPEN`,
+linear in between.
+
+- Not a sequence. The command records the newest value and the arm moves to
+  it at once (right after the serial poll that read it; a backlog of values
+  moves straight to the newest). On an idle body nothing else happens: no
+  cleanup, no lights, no sound.
+- A running sequence is interrupted and cleaned up like any new command,
+  once; the values that follow just move the arm.
+- Each arm has one trigger value. `UARMSPCT` sets both arms; the newest
+  command for an arm wins, whichever of the three it came from. Releasing one
+  arm (0) leaves the other where it is.
+- Moves run at `ARM_TRIGGER_SPEED` (`UTILITYARMSSPEED`, the toggles' speed).
+  The Maestro moves at a fixed rate, so a full sweep takes as long as a
+  normal arm open (~450 ms) and a small step a few milliseconds.
+- An arm held above 0 stays powered (idle servo release skips it). At 0 it
+  closes and is released once it has settled.
+- The open flags follow the trigger (open above 0, `UARMS`'s both-open flag
+  when both are), so a following `TOPARM` / `BOTARM` / `UARMS` toggle closes
+  the arm instead of opening it again.
+- Any other `BD:` command, `:OP`/`:CL`/`:SE`, `STOP` or `RESET` takes the arms
+  back: unapplied values are dropped and the hold ends. The next trigger value
+  takes over again. `ESTOP` blocks until reboot, so triggers do nothing then.
+
 ### ESTOP
 
 `BD:ESTOP` (whether idle or mid-sequence) sets every servo's target to 0,
@@ -202,7 +234,8 @@ internally) and `releaseIdleServos()` — pumped from both `loop()` and
 `waitTime()`, since sequences spend most of their time blocked in the
 latter — releases (Set Target 0) any channel that's gone quiet since. A
 channel still being actively re-commanded (e.g. mid-sequence) never hits
-this. Tune the settle padding via `SERVO_RELEASE_MARGIN_MS` in `config.h`.
+this, and neither does a utility arm a trigger is holding open (see above).
+Tune the settle padding via `SERVO_RELEASE_MARGIN_MS` in `config.h`.
 
 ### Maestro error reporting
 

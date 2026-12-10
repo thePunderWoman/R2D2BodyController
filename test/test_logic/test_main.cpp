@@ -6,13 +6,16 @@
 #include <string>
 #include <vector>
 
+#include "logic/arm_trigger.h"
 #include "logic/body_pose.h"
 #include "logic/command_runner.h"
 #include "logic/line_reader.h"
+#include "logic/maestro_timing.h"
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
 
 static bool fakeKnownBd(const char* name) {
+  if (ArmTriggers::isCommand(name)) return true;  // as isKnownBdCommand() does
   static const char* const known[] = {"CANTINA", "SHORT", "HAPPY", "RESET"};
   for (const char* k : known) {
     if (strcmp(name, k) == 0) return true;
@@ -328,6 +331,399 @@ void test_periscope_tracker_survives_millis_wrap() {
   TEST_ASSERT_TRUE(peri.takeNeedsHome(0x00000100UL));
 }
 
+// ── Utility-arm trigger ──────────────────────────────────────────────────────
+
+// The real arm positions from config.h: both open below close.
+static const ArmServo kTopArm = {5, 1780, 650};
+static const ArmServo kBottomArm = {4, 1800, 750};
+static const uint8_t kArmSpeed = 100;  // UTILITYARMSSPEED
+
+static void assertParses(const char* s, uint8_t expected) {
+  uint8_t pct = 0xEE;
+  TEST_ASSERT_TRUE_MESSAGE(ArmTrigger::parsePercent(s, pct), s);
+  TEST_ASSERT_EQUAL_UINT8(expected, pct);
+}
+
+static void assertRejects(const char* s) {
+  uint8_t pct = 0xEE;
+  TEST_ASSERT_FALSE_MESSAGE(ArmTrigger::parsePercent(s, pct), s == nullptr ? "null" : s);
+  TEST_ASSERT_EQUAL_UINT8(0xEE, pct);  // untouched
+}
+
+void test_arm_parse_valid_values() {
+  assertParses("0", 0);
+  assertParses("7", 7);
+  assertParses("42", 42);
+  assertParses("100", 100);
+  assertParses("007", 7);
+}
+
+void test_arm_parse_clamps_above_100() {
+  assertParses("101", 100);
+  assertParses("999", 100);
+}
+
+void test_arm_parse_rejects_bad_input() {
+  assertRejects(nullptr);
+  assertRejects("");
+  assertRejects("-1");
+  assertRejects("+5");
+  assertRejects("4a");
+  assertRejects(" 4");
+  assertRejects("50 ");
+  assertRejects("1000");  // more than 3 digits
+  assertRejects("4.5");
+}
+
+void test_arm_pulse_open_below_close() {
+  // Both utility arms: open pulse smaller than close pulse.
+  TEST_ASSERT_EQUAL_UINT16(1780, ArmTrigger::pulseFor(0, 1780, 650));
+  TEST_ASSERT_EQUAL_UINT16(1215, ArmTrigger::pulseFor(50, 1780, 650));
+  TEST_ASSERT_EQUAL_UINT16(650, ArmTrigger::pulseFor(100, 1780, 650));
+  TEST_ASSERT_EQUAL_UINT16(1800, ArmTrigger::pulseFor(0, 1800, 750));
+  TEST_ASSERT_EQUAL_UINT16(1275, ArmTrigger::pulseFor(50, 1800, 750));
+  TEST_ASSERT_EQUAL_UINT16(750, ArmTrigger::pulseFor(100, 1800, 750));
+}
+
+void test_arm_pulse_open_above_close() {
+  TEST_ASSERT_EQUAL_UINT16(1000, ArmTrigger::pulseFor(0, 1000, 2000));
+  TEST_ASSERT_EQUAL_UINT16(1250, ArmTrigger::pulseFor(25, 1000, 2000));
+  TEST_ASSERT_EQUAL_UINT16(2000, ArmTrigger::pulseFor(100, 1000, 2000));
+}
+
+void test_arm_pulse_clamps_percent() {
+  TEST_ASSERT_EQUAL_UINT16(650, ArmTrigger::pulseFor(200, 1780, 650));
+}
+
+// The trigger moves at the TOPARM/BOTARM/UARMS speed: the Maestro's fixed rate
+// makes a full sweep take as long as a normal arm open, and time shrink with
+// the step.
+void test_arm_move_time_scales_with_distance() {
+  const uint16_t closed = kTopArm.closePulse, open = kTopArm.openPulse;
+  const uint32_t full = maestroMoveMs(closed, open, kArmSpeed);
+  TEST_ASSERT_EQUAL_UINT32(452, full);  // 1130 us at 25 us/s per unit
+  TEST_ASSERT_EQUAL_UINT32(full, maestroMoveMs(open, closed, kArmSpeed));  // either way
+  const uint16_t p25 = ArmTrigger::pulseFor(25, closed, open);
+  const uint16_t p75 = ArmTrigger::pulseFor(75, closed, open);
+  TEST_ASSERT_EQUAL_UINT32(226, maestroMoveMs(p25, p75, kArmSpeed));  // half the travel
+  const uint16_t p50 = ArmTrigger::pulseFor(50, closed, open);
+  const uint16_t p52 = ArmTrigger::pulseFor(52, closed, open);
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(10, maestroMoveMs(p50, p52, kArmSpeed));  // small step: quick
+  TEST_ASSERT_EQUAL_UINT32(0, maestroMoveMs(p50, p50, kArmSpeed));
+}
+
+void test_maestro_move_time_speed_zero_is_unlimited() {
+  TEST_ASSERT_EQUAL_UINT32(0, maestroMoveMs(650, 1780, 0));
+}
+
+void test_arm_trigger_nothing_pending_by_default() {
+  ArmTrigger t;
+  uint8_t pct = 0xEE;
+  TEST_ASSERT_FALSE(t.pending());
+  TEST_ASSERT_FALSE(t.held());
+  TEST_ASSERT_FALSE(t.takeUpdate(pct));
+  TEST_ASSERT_EQUAL_UINT8(0xEE, pct);
+}
+
+void test_arm_trigger_hands_out_value_once() {
+  ArmTrigger t;
+  uint8_t pct = 0;
+  t.set(40);
+  TEST_ASSERT_TRUE(t.pending());
+  TEST_ASSERT_TRUE(t.takeUpdate(pct));
+  TEST_ASSERT_EQUAL_UINT8(40, pct);
+  TEST_ASSERT_EQUAL_UINT8(40, t.applied());
+  TEST_ASSERT_TRUE(t.held());
+  TEST_ASSERT_FALSE(t.pending());
+  TEST_ASSERT_FALSE(t.takeUpdate(pct));
+}
+
+void test_arm_trigger_newest_value_wins() {
+  ArmTrigger t;
+  uint8_t pct = 0;
+  t.set(10);
+  t.set(60);
+  t.set(35);
+  TEST_ASSERT_TRUE(t.takeUpdate(pct));
+  TEST_ASSERT_EQUAL_UINT8(35, pct);
+}
+
+void test_arm_trigger_zero_releases_hold() {
+  ArmTrigger t;
+  uint8_t pct = 0;
+  t.set(80);
+  t.takeUpdate(pct);
+  t.set(0);
+  TEST_ASSERT_TRUE(t.held());  // not applied yet: still holding
+  t.takeUpdate(pct);
+  TEST_ASSERT_FALSE(t.held());
+  TEST_ASSERT_EQUAL_UINT8(0, t.applied());
+}
+
+void test_arm_trigger_cancel_drops_pending_and_hold() {
+  ArmTrigger t;
+  uint8_t pct = 0;
+  t.set(80);
+  t.takeUpdate(pct);
+  t.set(90);
+  t.cancel();
+  TEST_ASSERT_FALSE(t.pending());
+  TEST_ASSERT_FALSE(t.held());
+  TEST_ASSERT_EQUAL_UINT8(0, t.applied());
+  TEST_ASSERT_FALSE(t.takeUpdate(pct));
+
+  t.set(25);  // the next value takes over again
+  TEST_ASSERT_TRUE(t.takeUpdate(pct));
+  TEST_ASSERT_EQUAL_UINT8(25, pct);
+}
+
+void test_arm_trigger_set_clamps_above_100() {
+  ArmTrigger t;
+  uint8_t pct = 0;
+  t.set(250);
+  t.takeUpdate(pct);
+  TEST_ASSERT_EQUAL_UINT8(100, pct);
+}
+
+void test_arm_trigger_command_names() {
+  TEST_ASSERT_TRUE(ArmTriggers::isCommand("TOPARMPCT0"));
+  TEST_ASSERT_TRUE(ArmTriggers::isCommand("BOTARMPCT55"));
+  TEST_ASSERT_TRUE(ArmTriggers::isCommand("UARMSPCT100"));
+  TEST_ASSERT_TRUE(ArmTriggers::isCommand("UARMSPCT999"));  // clamps
+  // Malformed: ignored, never a known command.
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("TOPARMPCT"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("TOPARMPCT1000"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("TOPARMPCT-5"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("BOTARMPCT 5"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("UARMSPCT50X"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("toparmpct50"));
+  // The existing toggles are not trigger commands, and vice versa.
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("TOPARM"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("BOTARM"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("UARMS"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("TOPARMP50"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand("UARMS50"));
+  TEST_ASSERT_FALSE(ArmTriggers::isCommand(nullptr));
+
+  TEST_ASSERT_TRUE(classifyLine("BD:TOPARMPCT50", fakeKnownBd) == LineAction::Preempt);
+  TEST_ASSERT_TRUE(classifyLine("BD:UARMSPCT", fakeKnownBd) == LineAction::Ignore);
+  TEST_ASSERT_TRUE(classifyLine("BD:BOTARMPCT1000", fakeKnownBd) == LineAction::Ignore);
+}
+
+static uint8_t takeOrFF(ArmTrigger& t) {
+  uint8_t pct = 0xFF;
+  t.takeUpdate(pct);
+  return pct;
+}
+
+void test_arm_triggers_uarms_sets_both() {
+  ArmTriggers arms(kTopArm, kBottomArm, kArmSpeed);
+  TEST_ASSERT_TRUE(arms.handle("UARMSPCT60"));
+  TEST_ASSERT_EQUAL_UINT8(60, takeOrFF(arms.top));
+  TEST_ASSERT_EQUAL_UINT8(60, takeOrFF(arms.bottom));
+}
+
+void test_arm_triggers_top_and_bottom_independent() {
+  ArmTriggers arms(kTopArm, kBottomArm, kArmSpeed);
+  TEST_ASSERT_TRUE(arms.handle("TOPARMPCT30"));
+  TEST_ASSERT_FALSE(arms.bottom.pending());
+  TEST_ASSERT_TRUE(arms.handle("BOTARMPCT70"));
+  TEST_ASSERT_EQUAL_UINT8(30, takeOrFF(arms.top));
+  TEST_ASSERT_EQUAL_UINT8(70, takeOrFF(arms.bottom));
+}
+
+void test_arm_triggers_newest_command_wins_per_arm() {
+  ArmTriggers arms(kTopArm, kBottomArm, kArmSpeed);
+  arms.handle("UARMSPCT80");
+  arms.handle("TOPARMPCT20");
+  TEST_ASSERT_EQUAL_UINT8(20, takeOrFF(arms.top));
+  TEST_ASSERT_EQUAL_UINT8(80, takeOrFF(arms.bottom));
+
+  arms.handle("BOTARMPCT10");
+  arms.handle("UARMSPCT45");
+  TEST_ASSERT_EQUAL_UINT8(45, takeOrFF(arms.top));
+  TEST_ASSERT_EQUAL_UINT8(45, takeOrFF(arms.bottom));
+}
+
+void test_arm_triggers_malformed_changes_nothing() {
+  ArmTriggers arms(kTopArm, kBottomArm, kArmSpeed);
+  TEST_ASSERT_FALSE(arms.handle("UARMSPCT5a"));
+  TEST_ASSERT_FALSE(arms.handle("TOPARM"));
+  TEST_ASSERT_FALSE(arms.top.pending());
+  TEST_ASSERT_FALSE(arms.bottom.pending());
+}
+
+void test_arm_triggers_apply_moves_and_sets_flags() {
+  ArmTriggers arms(kTopArm, kBottomArm, kArmSpeed);
+  FakeOutputs out;
+  DoorFlags flags;
+
+  TEST_ASSERT_FALSE(arms.apply(out, flags));  // nothing pending: nothing sent
+  TEST_ASSERT_EQUAL(0, out.calls.size());
+
+  arms.handle("TOPARMPCT50");
+  TEST_ASSERT_TRUE(arms.apply(out, flags));
+  TEST_ASSERT_EQUAL(1, out.calls.size());
+  TEST_ASSERT_EQUAL_STRING("servo 5 1215 100", out.calls[0].c_str());
+  TEST_ASSERT_TRUE(flags.topArm);
+  TEST_ASSERT_FALSE(flags.bottomArm);
+  TEST_ASSERT_FALSE(flags.utilityArm);
+  TEST_ASSERT_TRUE(arms.top.held());
+  TEST_ASSERT_FALSE(arms.bottom.held());
+
+  out.calls.clear();
+  arms.handle("BOTARMPCT100");
+  arms.apply(out, flags);
+  TEST_ASSERT_EQUAL(1, out.calls.size());
+  TEST_ASSERT_EQUAL_STRING("servo 4 750 100", out.calls[0].c_str());
+  TEST_ASSERT_TRUE(flags.bottomArm);
+  TEST_ASSERT_TRUE(flags.utilityArm);  // both open: UARMS closes them
+
+  TEST_ASSERT_FALSE(arms.apply(out, flags));  // values only move the arm once
+  TEST_ASSERT_EQUAL(1, out.calls.size());
+}
+
+void test_arm_triggers_releasing_one_leaves_the_other() {
+  ArmTriggers arms(kTopArm, kBottomArm, kArmSpeed);
+  FakeOutputs out;
+  DoorFlags flags;
+  arms.handle("UARMSPCT80");
+  arms.apply(out, flags);
+
+  out.calls.clear();
+  arms.handle("TOPARMPCT0");
+  arms.apply(out, flags);
+  TEST_ASSERT_EQUAL(1, out.calls.size());
+  TEST_ASSERT_EQUAL_STRING("servo 5 1780 100", out.calls[0].c_str());  // top closed
+  TEST_ASSERT_FALSE(flags.topArm);
+  TEST_ASSERT_FALSE(flags.utilityArm);
+  TEST_ASSERT_TRUE(flags.bottomArm);
+  TEST_ASSERT_FALSE(arms.top.held());   // top may be released once closed
+  TEST_ASSERT_TRUE(arms.bottom.held());  // bottom still held open
+}
+
+void test_arm_triggers_cancel_drops_both() {
+  ArmTriggers arms(kTopArm, kBottomArm, kArmSpeed);
+  FakeOutputs out;
+  DoorFlags flags;
+  arms.handle("UARMSPCT80");
+  arms.apply(out, flags);
+  arms.handle("TOPARMPCT30");  // not applied yet
+  arms.cancel();
+  TEST_ASSERT_FALSE(arms.top.held());
+  TEST_ASSERT_FALSE(arms.bottom.held());
+  out.calls.clear();
+  TEST_ASSERT_FALSE(arms.apply(out, flags));  // the dropped value never moves the arm
+  TEST_ASSERT_EQUAL(0, out.calls.size());
+}
+
+// Wires an ArmTriggers to the CommandRunner the way the firmware does
+// (doCommand(), stopEverything(), readSerial()): trigger lines only record
+// their value, every other command and every cleanup cancels the triggers,
+// and the arms move right after each poll.
+class TriggerIO : public FakeIO {
+ public:
+  ArmTriggers arms{kTopArm, kBottomArm, kArmSpeed};
+  FakeOutputs out;
+  DoorFlags flags;
+
+  void cleanup() override {
+    arms.cancel();
+    FakeIO::cleanup();
+  }
+  void dispatch(const char* line) override {
+    if (strncmp(line, "BD:", 3) == 0 && arms.handle(line + 3)) {
+      log.push_back(std::string("trigger ") + line + " @" + std::to_string(t));
+      return;
+    }
+    arms.cancel();
+    FakeIO::dispatch(line);
+  }
+  void runUntil(unsigned long until) {
+    while (t < until) {
+      runner.poll();
+      arms.apply(out, flags);
+      t++;
+    }
+  }
+};
+
+// An idle body: a 20 Hz stream only moves the arm. No cleanup, nothing else.
+void test_arm_trigger_on_idle_body_only_moves_arm() {
+  TriggerIO io;
+  io.send(0, "BD:TOPARMPCT10\r");
+  io.send(50, "BD:TOPARMPCT20\r");
+  io.send(100, "BD:TOPARMPCT30\r");
+  io.runUntil(200);
+  assertLog({"trigger BD:TOPARMPCT10 @0", "trigger BD:TOPARMPCT20 @50",
+             "trigger BD:TOPARMPCT30 @100"}, io);
+  TEST_ASSERT_EQUAL(3, io.out.calls.size());
+  TEST_ASSERT_EQUAL_STRING("servo 5 1667 100", io.out.calls[0].c_str());  // acted on at once
+  TEST_ASSERT_EQUAL_STRING("servo 5 1441 100", io.out.calls[2].c_str());
+}
+
+// Lines already waiting together are coalesced: only the newest value moves the arm.
+void test_arm_trigger_backlog_moves_to_newest_only() {
+  TriggerIO io;
+  io.send(0, "BD:UARMSPCT10\rBD:UARMSPCT20\rBD:UARMSPCT90\r");
+  io.runUntil(5);
+  TEST_ASSERT_EQUAL(2, io.out.calls.size());
+  TEST_ASSERT_EQUAL_STRING("servo 5 763 100", io.out.calls[0].c_str());
+  TEST_ASSERT_EQUAL_STRING("servo 4 855 100", io.out.calls[1].c_str());
+}
+
+// A running sequence is interrupted and cleaned up, then the arm moves.
+void test_arm_trigger_interrupts_running_sequence() {
+  TriggerIO io;
+  io.send(0, "BD:CANTINA\r");
+  io.send(100, "BD:BOTARMPCT50\r");
+  io.send(150, "BD:BOTARMPCT60\r");
+  io.runUntil(200);
+  assertLog({"run BD:CANTINA @0", "cleanup", "trigger BD:BOTARMPCT50 @100",
+             "trigger BD:BOTARMPCT60 @150"}, io);  // cleanup once, not per value
+  TEST_ASSERT_EQUAL(2, io.out.calls.size());
+  TEST_ASSERT_EQUAL_STRING("servo 4 1275 100", io.out.calls[0].c_str());
+}
+
+void test_arm_trigger_malformed_does_not_interrupt() {
+  TriggerIO io;
+  io.send(0, "BD:SHORT\r");
+  io.send(10, "BD:TOPARMPCT1000\r");
+  io.send(20, "BD:UARMSPCT\r");
+  io.runUntil(100);
+  assertLog({"run BD:SHORT @0", "done BD:SHORT"}, io);
+  TEST_ASSERT_EQUAL(0, io.out.calls.size());
+}
+
+// Another command takes the arms back: its value is dropped, the hold ends,
+// and the next trigger value takes over again.
+void test_other_command_takes_arms_back() {
+  TriggerIO io;
+  io.send(0, "BD:UARMSPCT70\r");
+  io.runUntil(10);
+  TEST_ASSERT_TRUE(io.arms.top.held());
+
+  io.send(10, "BD:SHORT\r");
+  io.runUntil(20);
+  TEST_ASSERT_FALSE(io.arms.top.held());
+  TEST_ASSERT_FALSE(io.arms.bottom.held());
+
+  io.out.calls.clear();
+  io.send(100, "BD:TOPARMPCT40\r");
+  io.runUntil(110);
+  TEST_ASSERT_EQUAL(1, io.out.calls.size());
+  TEST_ASSERT_TRUE(io.arms.top.held());
+}
+
+void test_stop_takes_arms_back() {
+  TriggerIO io;
+  io.send(0, "BD:TOPARMPCT70\r");
+  io.send(10, "BD:STOP\r");
+  io.runUntil(20);
+  assertLog({"trigger BD:TOPARMPCT70 @0", "cleanup"}, io);
+  TEST_ASSERT_FALSE(io.arms.top.held());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_reader_returns_line_on_cr_or_lf);
@@ -350,5 +746,33 @@ int main(int, char**) {
   RUN_TEST(test_abort_cleanup_resets_everything);
   RUN_TEST(test_abort_cleanup_homes_periscope_only_while_routine_running);
   RUN_TEST(test_periscope_tracker_survives_millis_wrap);
+  RUN_TEST(test_arm_parse_valid_values);
+  RUN_TEST(test_arm_parse_clamps_above_100);
+  RUN_TEST(test_arm_parse_rejects_bad_input);
+  RUN_TEST(test_arm_pulse_open_below_close);
+  RUN_TEST(test_arm_pulse_open_above_close);
+  RUN_TEST(test_arm_pulse_clamps_percent);
+  RUN_TEST(test_arm_move_time_scales_with_distance);
+  RUN_TEST(test_maestro_move_time_speed_zero_is_unlimited);
+  RUN_TEST(test_arm_trigger_nothing_pending_by_default);
+  RUN_TEST(test_arm_trigger_hands_out_value_once);
+  RUN_TEST(test_arm_trigger_newest_value_wins);
+  RUN_TEST(test_arm_trigger_zero_releases_hold);
+  RUN_TEST(test_arm_trigger_cancel_drops_pending_and_hold);
+  RUN_TEST(test_arm_trigger_set_clamps_above_100);
+  RUN_TEST(test_arm_trigger_command_names);
+  RUN_TEST(test_arm_triggers_uarms_sets_both);
+  RUN_TEST(test_arm_triggers_top_and_bottom_independent);
+  RUN_TEST(test_arm_triggers_newest_command_wins_per_arm);
+  RUN_TEST(test_arm_triggers_malformed_changes_nothing);
+  RUN_TEST(test_arm_triggers_apply_moves_and_sets_flags);
+  RUN_TEST(test_arm_triggers_releasing_one_leaves_the_other);
+  RUN_TEST(test_arm_triggers_cancel_drops_both);
+  RUN_TEST(test_arm_trigger_on_idle_body_only_moves_arm);
+  RUN_TEST(test_arm_trigger_backlog_moves_to_newest_only);
+  RUN_TEST(test_arm_trigger_interrupts_running_sequence);
+  RUN_TEST(test_arm_trigger_malformed_does_not_interrupt);
+  RUN_TEST(test_other_command_takes_arms_back);
+  RUN_TEST(test_stop_takes_arms_back);
   return UNITY_END();
 }

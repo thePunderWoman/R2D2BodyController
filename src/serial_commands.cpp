@@ -10,6 +10,7 @@
 #include "vocalizer.h"
 #include "web_page.h"
 #include "logic/command_runner.h"
+#include "logic/arm_trigger.h"
 
 unsigned long loopTime; // Time variable
 
@@ -130,6 +131,7 @@ static void doMarcduinoClose(uint8_t panel) {
 
 // :OP<nn>  :CL<nn>  :SE<nn>
 static void doMarcduinoCommand(const char* cmd) {
+  cancelArmTriggers();  // these move the arms too: take them back from the trigger
   if (strncmp(cmd, "OP", 2) == 0) {
     doMarcduinoOpen((uint8_t)atoi(cmd + 2));
   } else if (strncmp(cmd, "CL", 2) == 0) {
@@ -166,7 +168,9 @@ struct SerialCommand {
 // other change needed; a name in this table also interrupts a running
 // sequence (see logic/command_runner.h). ESTOP, STOP and WIFI aren't here:
 // the CommandRunner handles ESTOP and STOP itself, and WIFI is matched by
-// prefix below since it takes a variable suffix (WIFI/WIFI0/WIFI1).
+// prefix below since it takes a variable suffix (WIFI/WIFI0/WIFI1). Neither
+// are the arm triggers (TOPARMPCT<n>, BOTARMPCT<n>, UARMSPCT<n>), which take a
+// 0-100 suffix; see logic/arm_trigger.h.
 static const SerialCommand COMMAND_TABLE[] = {
   {"MRESET", doMaestroReset},
   {"RESET", doReset},
@@ -203,6 +207,7 @@ static const SerialCommand COMMAND_TABLE[] = {
 static const size_t COMMAND_TABLE_LEN = sizeof(COMMAND_TABLE) / sizeof(COMMAND_TABLE[0]);
 
 static bool isKnownBdCommand(const char* name) {
+  if (ArmTriggers::isCommand(name)) return true;
   for (size_t i = 0; i < COMMAND_TABLE_LEN; i++) {
     if (strcmp(name, COMMAND_TABLE[i].name) == 0) return true;
   }
@@ -213,6 +218,10 @@ void doCommand(const char* cmd) {
   loopTime = millis();
   DEBUG_PRINT(F("Serial command: "));
   DEBUG_PRINT_LN(cmd);
+
+  // Arm trigger: only records the value; readSerial() moves the arm right
+  // after the poll. No cleanup, lights or anything else.
+  if (armTriggerCommand(cmd)) return;
 
   if (strncmp(cmd, "WIFI", 4) == 0) {
     // WIFI0 = off, WIFI1 = on, bare WIFI = toggle — matches the
@@ -237,6 +246,7 @@ void doCommand(const char* cmd) {
 
   for (size_t i = 0; i < COMMAND_TABLE_LEN; i++) {
     if (strcmp(cmd, COMMAND_TABLE[i].name) == 0) {
+      cancelArmTriggers();  // this command owns the arms now
       COMMAND_TABLE[i].fn();
       return;
     }
@@ -274,4 +284,8 @@ static CommandRunner runner(runnerIO, isKnownBdCommand);
 
 CommandRunner& commandRunner() { return runner; }
 
-void readSerial() { runner.poll(); }
+// Arm trigger values read by this poll move the arms at once, newest only.
+void readSerial() {
+  runner.poll();
+  applyArmTriggers();
+}

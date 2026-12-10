@@ -24,6 +24,12 @@ void moveServo(uint8_t servoIndex, uint16_t pos, uint8_t speed);
 // hits this — only ones that have gone quiet while holding position.
 void releaseIdleServos();
 
+// Keeps releaseIdleServos() off a channel while hold is true: the utility-arm
+// trigger holds an arm under power while it has it open (see
+// logic/arm_trigger.h). Once hold is cleared the channel is released as
+// usual, after its last move has settled.
+void holdServo(uint8_t servoIndex, bool hold);
+
 // Pulses RST low briefly then releases it — hard-resets just the Maestro's
 // own microcontroller (not its stored channel config) without touching
 // servos, lights, or vocalizer elsewhere on the droid. For recovering a
