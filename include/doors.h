@@ -39,6 +39,17 @@ void stopEverything();
 // keeps it up for busyMs, so stopEverything() knows to home it.
 void notePeriscopeRoutine(unsigned long busyMs);
 
+// Utility-arm trigger (BD:TOPARMPCT<n> / BOTARMPCT<n> / UARMSPCT<n>, see
+// logic/arm_trigger.h). armTriggerCommand() records a well-formed one (name
+// without the BD: prefix) and returns false for anything else;
+// applyArmTriggers() moves the arms to their newest values (called right
+// after the serial poll); cancelArmTriggers() hands the arms back to
+// whatever command comes next (called before every other command and by
+// stopEverything()).
+bool armTriggerCommand(const char* name);
+void applyArmTriggers();
+void cancelArmTriggers();
+
 void resetServos();
 void openEverything();
 void UtilityArms();

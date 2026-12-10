@@ -109,6 +109,12 @@
 #define UTILITYARMSSPEED2 45 // servo speed for opening utility arms. 1=super slow, 255=fastest
 #define UTILITYARMSSPEED3 35 // servo speed for opening utility arms. 1=super slow, 255=fastest
 
+// Utility-arm trigger (BD:TOPARMPCT / BOTARMPCT / UARMSPCT) move speed. The
+// Maestro moves at a fixed rate, so time scales with distance: at the same
+// speed as TOPARM/BOTARM/UARMS a full 0->100 sweep takes as long as a normal
+// arm open (~450 ms) and a small step a few ms. Never 0 (0 = no limit).
+#define ARM_TRIGGER_SPEED UTILITYARMSSPEED
+
 #define DOOR_OPEN_SPEED 120 // servo speed for opening door
 #define DOOR_CLOSE_SPEED 100 // servo speed for opening door
 

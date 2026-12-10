@@ -1,5 +1,6 @@
 #include "maestro.h"
 #include "config.h"
+#include "logic/maestro_timing.h"
 
 HardwareSerial MaestroSerial(1);
 
@@ -41,6 +42,12 @@ static uint16_t servoLastPos[NBR_SERVOS] = {
 };
 static unsigned long servoReleaseAt[NBR_SERVOS] = { 0 };
 static bool servoReleased[NBR_SERVOS] = { true, true, true, true, true, true };
+static bool servoHeld[NBR_SERVOS] = { false };
+
+void holdServo(uint8_t servoIndex, bool hold)
+{
+  if (servoIndex < NBR_SERVOS) servoHeld[servoIndex] = hold;
+}
 
 void moveServo(uint8_t servoIndex, uint16_t pos, uint8_t speed)
 {
@@ -52,9 +59,7 @@ void moveServo(uint8_t servoIndex, uint16_t pos, uint8_t speed)
   // comment above the SPEED #defines for why VarSpeedServo's old units
   // carry over 1:1) -- so this is a real completion-time estimate, not
   // just a guess reused from elsewhere.
-  uint16_t from = servoLastPos[servoIndex];
-  uint16_t distance = (pos > from) ? (pos - from) : (from - pos);
-  uint32_t duration = (speed == 0) ? 0 : (uint32_t)distance * 40UL / speed;
+  uint32_t duration = maestroMoveMs(servoLastPos[servoIndex], pos, speed);
   servoLastPos[servoIndex] = pos;
   servoReleaseAt[servoIndex] = millis() + duration + SERVO_RELEASE_MARGIN_MS;
   servoReleased[servoIndex] = false;
@@ -64,7 +69,7 @@ void releaseIdleServos()
 {
   unsigned long now = millis();
   for (uint8_t i = 0; i < NBR_SERVOS; i++) {
-    if (!servoReleased[i] && now >= servoReleaseAt[i]) {
+    if (!servoReleased[i] && !servoHeld[i] && now >= servoReleaseAt[i]) {
       maestroSetTarget(i, 0);
       servoReleased[i] = true;
     }
