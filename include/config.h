@@ -151,7 +151,9 @@
 // unlike VarSpeedServo/ReelTwo, which auto-detached after settling -- and
 // a servo held under power while stationary is exactly what causes the
 // hunting/buzz noise. This margin is padding on top of the estimated move
-// time, to allow for the Maestro's own settle/overshoot.
+// time, to allow for the Maestro's own settle/overshoot. Utility-arm trigger
+// moves are released the same way, so an arm a trigger holds still goes quiet
+// this long after its last move.
 #define SERVO_RELEASE_MARGIN_MS 300
 
 //Servo Positions

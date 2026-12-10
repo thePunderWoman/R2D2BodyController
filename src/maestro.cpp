@@ -40,14 +40,7 @@ static inline void maestroSetSpeed(uint8_t channel, uint16_t speed)
 static uint16_t servoLastPos[NBR_SERVOS] = {
   LEFT_DOOR_MINPULSE, RIGHT_DOOR_MINPULSE, CBI_DOOR_MINPULSE, DATA_DOOR_MINPULSE, ARMMINPULSE, ARMMINPULSE
 };
-static unsigned long servoReleaseAt[NBR_SERVOS] = { 0 };
-static bool servoReleased[NBR_SERVOS] = { true, true, true, true, true, true };
-static bool servoHeld[NBR_SERVOS] = { false };
-
-void holdServo(uint8_t servoIndex, bool hold)
-{
-  if (servoIndex < NBR_SERVOS) servoHeld[servoIndex] = hold;
-}
+static ServoReleaseTimer servoRelease[NBR_SERVOS];
 
 void moveServo(uint8_t servoIndex, uint16_t pos, uint8_t speed)
 {
@@ -61,18 +54,14 @@ void moveServo(uint8_t servoIndex, uint16_t pos, uint8_t speed)
   // just a guess reused from elsewhere.
   uint32_t duration = maestroMoveMs(servoLastPos[servoIndex], pos, speed);
   servoLastPos[servoIndex] = pos;
-  servoReleaseAt[servoIndex] = millis() + duration + SERVO_RELEASE_MARGIN_MS;
-  servoReleased[servoIndex] = false;
+  servoRelease[servoIndex].moved(millis(), duration, SERVO_RELEASE_MARGIN_MS);
 }
 
 void releaseIdleServos()
 {
   unsigned long now = millis();
   for (uint8_t i = 0; i < NBR_SERVOS; i++) {
-    if (!servoReleased[i] && !servoHeld[i] && now >= servoReleaseAt[i]) {
-      maestroSetTarget(i, 0);
-      servoReleased[i] = true;
-    }
+    if (servoRelease[i].takeDue(now)) maestroSetTarget(i, 0);
   }
 }
 
