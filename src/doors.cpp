@@ -75,21 +75,14 @@ static ArmTriggers armTriggers({TOP_UTIL_ARM, TOP_ARM_CLOSE, TOP_ARM_OPEN},
                                {BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, BOTTOM_ARM_OPEN},
                                ARM_TRIGGER_SPEED);
 
-// An arm a trigger holds open stays powered; releaseIdleServos() skips it.
-static void syncArmHolds() {
-  holdServo(TOP_UTIL_ARM, armTriggers.top.held());
-  holdServo(BOTTOM_UTIL_ARM, armTriggers.bottom.held());
-}
-
 bool armTriggerCommand(const char* name) { return armTriggers.handle(name); }
 
 void applyArmTriggers() {
-  if (armTriggers.apply(bodyOutputs, doorFlags)) syncArmHolds();
+  armTriggers.apply(bodyOutputs, doorFlags);
 }
 
 void cancelArmTriggers() {
   armTriggers.cancel();
-  syncArmHolds();
 }
 
 void stopEverything() {

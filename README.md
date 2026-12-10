@@ -207,13 +207,17 @@ linear in between.
 - Moves run at `ARM_TRIGGER_SPEED` (`UTILITYARMSSPEED`, the toggles' speed).
   The Maestro moves at a fixed rate, so a full sweep takes as long as a
   normal arm open (~450 ms) and a small step a few milliseconds.
-- An arm held above 0 stays powered (idle servo release skips it). At 0 it
-  closes and is released once it has settled.
+- An arm the trigger holds still is released like any other servo (see
+  "Idle servo release"): once its last move plus `SERVO_RELEASE_MARGIN_MS`
+  has passed with no newer value for that arm, it goes unpowered, at any
+  value, 100 included, so it doesn't buzz. The next value re-engages it. Each
+  arm has its own timer. Amidala only sends a value when the trigger moves, so
+  a quiet spell means the trigger is sitting still.
 - The open flags follow the trigger (open above 0, `UARMS`'s both-open flag
   when both are), so a following `TOPARM` / `BOTARM` / `UARMS` toggle closes
   the arm instead of opening it again.
 - Any other `BD:` command, `:OP`/`:CL`/`:SE`, `STOP` or `RESET` takes the arms
-  back: unapplied values are dropped and the hold ends. The next trigger value
+  back: unapplied values are dropped. The next trigger value
   takes over again. `ESTOP` blocks until reboot, so triggers do nothing then.
 
 ### ESTOP
@@ -234,8 +238,9 @@ internally) and `releaseIdleServos()` — pumped from both `loop()` and
 `waitTime()`, since sequences spend most of their time blocked in the
 latter — releases (Set Target 0) any channel that's gone quiet since. A
 channel still being actively re-commanded (e.g. mid-sequence) never hits
-this, and neither does a utility arm a trigger is holding open (see above).
-Tune the settle padding via `SERVO_RELEASE_MARGIN_MS` in `config.h`.
+this. A utility arm a trigger holds still is released the same way (see
+above). Each channel has its own timer (`ServoReleaseTimer` in
+`logic/maestro_timing.h`). Tune the settle padding via `SERVO_RELEASE_MARGIN_MS` in `config.h`.
 
 ### Maestro error reporting
 

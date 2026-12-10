@@ -13,6 +13,11 @@
 // Any other BD: command, :OP/:CL/:SE, STOP or RESET calls cancel(): it takes
 // the arms back, and the next trigger value takes over again. ESTOP never
 // returns (only a reboot gets out of it), so no trigger can move an arm after it.
+//
+// An arm is not kept powered while a trigger holds it: like every other move,
+// its channel is released once the move has settled with no newer value
+// (releaseIdleServos()), so it doesn't buzz while the trigger sits still. The
+// next value re-engages it.
 #pragma once
 
 #include <stdint.h>
@@ -34,16 +39,11 @@ class ArmTrigger {
   // Records the newest trigger position. Only the latest value is kept.
   void set(uint8_t pct);
 
-  // Something else takes the arm back. Drops any value not applied yet; the
-  // arm is no longer held.
+  // Something else takes the arm back. Drops any value not applied yet.
   void cancel();
 
   // True when set() has a value that takeUpdate() has not handed out yet.
   bool pending() const { return dirty_; }
-
-  // True while the trigger holds the arm open (last applied value above 0).
-  // The arm's servo must not be released while this is true.
-  bool held() const { return applied_ > 0; }
 
   // The last value takeUpdate() handed out (0 after cancel()).
   uint8_t applied() const { return applied_; }

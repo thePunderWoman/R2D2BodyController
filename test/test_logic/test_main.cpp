@@ -420,7 +420,7 @@ void test_arm_trigger_nothing_pending_by_default() {
   ArmTrigger t;
   uint8_t pct = 0xEE;
   TEST_ASSERT_FALSE(t.pending());
-  TEST_ASSERT_FALSE(t.held());
+  TEST_ASSERT_EQUAL_UINT8(0, t.applied());
   TEST_ASSERT_FALSE(t.takeUpdate(pct));
   TEST_ASSERT_EQUAL_UINT8(0xEE, pct);
 }
@@ -433,7 +433,7 @@ void test_arm_trigger_hands_out_value_once() {
   TEST_ASSERT_TRUE(t.takeUpdate(pct));
   TEST_ASSERT_EQUAL_UINT8(40, pct);
   TEST_ASSERT_EQUAL_UINT8(40, t.applied());
-  TEST_ASSERT_TRUE(t.held());
+  TEST_ASSERT_TRUE(t.applied() > 0);
   TEST_ASSERT_FALSE(t.pending());
   TEST_ASSERT_FALSE(t.takeUpdate(pct));
 }
@@ -448,19 +448,19 @@ void test_arm_trigger_newest_value_wins() {
   TEST_ASSERT_EQUAL_UINT8(35, pct);
 }
 
-void test_arm_trigger_zero_releases_hold() {
+void test_arm_trigger_zero_is_applied_like_any_value() {
   ArmTrigger t;
   uint8_t pct = 0;
   t.set(80);
   t.takeUpdate(pct);
   t.set(0);
-  TEST_ASSERT_TRUE(t.held());  // not applied yet: still holding
+  TEST_ASSERT_EQUAL_UINT8(80, t.applied());  // not applied yet
   t.takeUpdate(pct);
-  TEST_ASSERT_FALSE(t.held());
+  TEST_ASSERT_EQUAL_UINT8(0, t.applied());
   TEST_ASSERT_EQUAL_UINT8(0, t.applied());
 }
 
-void test_arm_trigger_cancel_drops_pending_and_hold() {
+void test_arm_trigger_cancel_drops_pending() {
   ArmTrigger t;
   uint8_t pct = 0;
   t.set(80);
@@ -468,7 +468,7 @@ void test_arm_trigger_cancel_drops_pending_and_hold() {
   t.set(90);
   t.cancel();
   TEST_ASSERT_FALSE(t.pending());
-  TEST_ASSERT_FALSE(t.held());
+  TEST_ASSERT_EQUAL_UINT8(0, t.applied());
   TEST_ASSERT_EQUAL_UINT8(0, t.applied());
   TEST_ASSERT_FALSE(t.takeUpdate(pct));
 
@@ -568,8 +568,8 @@ void test_arm_triggers_apply_moves_and_sets_flags() {
   TEST_ASSERT_TRUE(flags.topArm);
   TEST_ASSERT_FALSE(flags.bottomArm);
   TEST_ASSERT_FALSE(flags.utilityArm);
-  TEST_ASSERT_TRUE(arms.top.held());
-  TEST_ASSERT_FALSE(arms.bottom.held());
+  TEST_ASSERT_TRUE(arms.top.applied() > 0);
+  TEST_ASSERT_EQUAL_UINT8(0, arms.bottom.applied());
 
   out.calls.clear();
   arms.handle("BOTARMPCT100");
@@ -598,8 +598,8 @@ void test_arm_triggers_releasing_one_leaves_the_other() {
   TEST_ASSERT_FALSE(flags.topArm);
   TEST_ASSERT_FALSE(flags.utilityArm);
   TEST_ASSERT_TRUE(flags.bottomArm);
-  TEST_ASSERT_FALSE(arms.top.held());   // top may be released once closed
-  TEST_ASSERT_TRUE(arms.bottom.held());  // bottom still held open
+  TEST_ASSERT_EQUAL_UINT8(0, arms.top.applied());
+  TEST_ASSERT_EQUAL_UINT8(80, arms.bottom.applied());  // bottom untouched
 }
 
 void test_arm_triggers_cancel_drops_both() {
@@ -610,8 +610,8 @@ void test_arm_triggers_cancel_drops_both() {
   arms.apply(out, flags);
   arms.handle("TOPARMPCT30");  // not applied yet
   arms.cancel();
-  TEST_ASSERT_FALSE(arms.top.held());
-  TEST_ASSERT_FALSE(arms.bottom.held());
+  TEST_ASSERT_EQUAL_UINT8(0, arms.top.applied());
+  TEST_ASSERT_EQUAL_UINT8(0, arms.bottom.applied());
   out.calls.clear();
   TEST_ASSERT_FALSE(arms.apply(out, flags));  // the dropped value never moves the arm
   TEST_ASSERT_EQUAL(0, out.calls.size());
@@ -695,24 +695,23 @@ void test_arm_trigger_malformed_does_not_interrupt() {
   TEST_ASSERT_EQUAL(0, io.out.calls.size());
 }
 
-// Another command takes the arms back: its value is dropped, the hold ends,
-// and the next trigger value takes over again.
+// Another command takes the arms back: its value is dropped, and the next trigger value takes over again.
 void test_other_command_takes_arms_back() {
   TriggerIO io;
   io.send(0, "BD:UARMSPCT70\r");
   io.runUntil(10);
-  TEST_ASSERT_TRUE(io.arms.top.held());
+  TEST_ASSERT_TRUE(io.arms.top.applied() > 0);
 
   io.send(10, "BD:SHORT\r");
   io.runUntil(20);
-  TEST_ASSERT_FALSE(io.arms.top.held());
-  TEST_ASSERT_FALSE(io.arms.bottom.held());
+  TEST_ASSERT_EQUAL_UINT8(0, io.arms.top.applied());
+  TEST_ASSERT_EQUAL_UINT8(0, io.arms.bottom.applied());
 
   io.out.calls.clear();
   io.send(100, "BD:TOPARMPCT40\r");
   io.runUntil(110);
   TEST_ASSERT_EQUAL(1, io.out.calls.size());
-  TEST_ASSERT_TRUE(io.arms.top.held());
+  TEST_ASSERT_TRUE(io.arms.top.applied() > 0);
 }
 
 void test_stop_takes_arms_back() {
@@ -721,7 +720,57 @@ void test_stop_takes_arms_back() {
   io.send(10, "BD:STOP\r");
   io.runUntil(20);
   assertLog({"trigger BD:TOPARMPCT70 @0", "cleanup"}, io);
-  TEST_ASSERT_FALSE(io.arms.top.held());
+  TEST_ASSERT_EQUAL_UINT8(0, io.arms.top.applied());
+}
+
+// ── Servo release ────────────────────────────────────────────────────────────
+
+void test_release_due_after_move_and_margin() {
+  ServoReleaseTimer r;
+  TEST_ASSERT_FALSE(r.takeDue(0));        // never moved: nothing to release
+  r.moved(1000, 452, 300);
+  TEST_ASSERT_FALSE(r.takeDue(1751));
+  TEST_ASSERT_TRUE(r.takeDue(1752));
+  TEST_ASSERT_FALSE(r.takeDue(5000));     // once only
+  TEST_ASSERT_FALSE(r.engaged());
+}
+
+// A trigger held still at any value, 100 included, is released; the next
+// value re-engages the arm and restarts its timer.
+void test_release_after_trigger_stops_changing() {
+  ServoReleaseTimer r;
+  uint32_t t = 0;
+  for (int i = 0; i < 10; i++, t += 50) {  // 20 Hz stream: never released
+    r.moved(t, 9, 300);
+    TEST_ASSERT_FALSE(r.takeDue(t + 49));
+  }
+  // Last value (say 100%) at t - 50; quiet from then on.
+  TEST_ASSERT_TRUE(r.takeDue(t - 50 + 309));
+  r.moved(t + 1000, 9, 300);              // the next value
+  TEST_ASSERT_TRUE(r.engaged());
+  TEST_ASSERT_FALSE(r.takeDue(t + 1308));
+  TEST_ASSERT_TRUE(r.takeDue(t + 1309));
+}
+
+// Each arm keeps its own timer: a quiet one is released while the other
+// is still moving, and the moving one isn't cut mid-move.
+void test_release_timers_are_independent() {
+  ServoReleaseTimer top, bottom;
+  top.moved(0, 9, 300);
+  bottom.moved(0, 9, 300);
+  bottom.moved(200, 452, 300);  // bottom keeps moving
+  TEST_ASSERT_TRUE(top.takeDue(309));
+  TEST_ASSERT_FALSE(bottom.takeDue(309));
+  TEST_ASSERT_FALSE(bottom.takeDue(951));
+  TEST_ASSERT_TRUE(bottom.takeDue(952));
+}
+
+void test_release_survives_millis_wrap() {
+  ServoReleaseTimer r;
+  r.moved(0xFFFFFF00UL, 452, 300);  // due after the wrap
+  TEST_ASSERT_FALSE(r.takeDue(0xFFFFFFF0UL));
+  TEST_ASSERT_FALSE(r.takeDue(0x00000100UL));
+  TEST_ASSERT_TRUE(r.takeDue(0x00000300UL));
 }
 
 int main(int, char**) {
@@ -757,8 +806,8 @@ int main(int, char**) {
   RUN_TEST(test_arm_trigger_nothing_pending_by_default);
   RUN_TEST(test_arm_trigger_hands_out_value_once);
   RUN_TEST(test_arm_trigger_newest_value_wins);
-  RUN_TEST(test_arm_trigger_zero_releases_hold);
-  RUN_TEST(test_arm_trigger_cancel_drops_pending_and_hold);
+  RUN_TEST(test_arm_trigger_zero_is_applied_like_any_value);
+  RUN_TEST(test_arm_trigger_cancel_drops_pending);
   RUN_TEST(test_arm_trigger_set_clamps_above_100);
   RUN_TEST(test_arm_trigger_command_names);
   RUN_TEST(test_arm_triggers_uarms_sets_both);
@@ -774,5 +823,9 @@ int main(int, char**) {
   RUN_TEST(test_arm_trigger_malformed_does_not_interrupt);
   RUN_TEST(test_other_command_takes_arms_back);
   RUN_TEST(test_stop_takes_arms_back);
+  RUN_TEST(test_release_due_after_move_and_margin);
+  RUN_TEST(test_release_after_trigger_stops_changing);
+  RUN_TEST(test_release_timers_are_independent);
+  RUN_TEST(test_release_survives_millis_wrap);
   return UNITY_END();
 }

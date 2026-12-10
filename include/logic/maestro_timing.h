@@ -17,3 +17,32 @@ inline uint32_t maestroMoveMs(uint16_t fromPulse, uint16_t toPulse, uint8_t spee
       fromPulse > toPulse ? (uint32_t)(fromPulse - toPulse) : (uint32_t)(toPulse - fromPulse);
   return distance * 40UL / speed;
 }
+
+// When one channel should be released (Set Target 0: no pulse, the servo goes
+// limp). Every move re-engages the channel and restarts its timer; once the
+// move plus a settle margin has passed with no newer move, the channel is
+// due once. Each channel has its own, so a quiet one is released while
+// another is still moving. Applies to every move, the utility-arm trigger's
+// included: a trigger that has stopped changing leaves its arm unpowered
+// until the next value, instead of buzzing while it holds still.
+class ServoReleaseTimer {
+ public:
+  // A move started at now that takes moveMs.
+  void moved(uint32_t now, uint32_t moveMs, uint32_t marginMs) {
+    releaseAt_ = now + moveMs + marginMs;
+    engaged_ = true;
+  }
+
+  // True once, when the channel should be released. Survives millis() wrap.
+  bool takeDue(uint32_t now) {
+    if (!engaged_ || (int32_t)(now - releaseAt_) < 0) return false;
+    engaged_ = false;
+    return true;
+  }
+
+  bool engaged() const { return engaged_; }
+
+ private:
+  uint32_t releaseAt_ = 0;
+  bool engaged_ = false;
+};
