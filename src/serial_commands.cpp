@@ -203,6 +203,9 @@ static const SerialCommand COMMAND_TABLE[] = {
   {"DISCO", Disco},
   {"FLUTTER", Flutter},
   {"STEPBACK", stepBack},
+  {"SEAGULLS", playSeagulls},
+  {"RASPBERRY", playRaspberry},
+  {"FORCEBEWITHYOU", playForceBeWithYou},
 };
 static const size_t COMMAND_TABLE_LEN = sizeof(COMMAND_TABLE) / sizeof(COMMAND_TABLE[0]);
 
