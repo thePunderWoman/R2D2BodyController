@@ -26,6 +26,9 @@ void playLove();
 void playRockMarch();
 void playDisco();
 void playStepBack();
+void playSeagulls();
+void playRaspberry();
+void playForceBeWithYou();
 
 void enableMuse();
 void disableMuse();

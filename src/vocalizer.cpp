@@ -87,6 +87,19 @@ void playLeiaFull() {
   HCR.PlayWAV(CH_A, 18);
 }
 
+void playRaspberry() {
+  HCR.PlayWAV(CH_A, 19);
+}
+
+void playSeagulls() {
+  HCR.PlayWAV(CH_A, 20);
+}
+
+void playForceBeWithYou() {
+  HCR.PlayWAV(CH_A, 21);
+}
+
+
 // Emote Events
 
 void enableMuse() {
