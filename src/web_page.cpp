@@ -2,6 +2,7 @@
 #include <Update.h>
 #include <ESPmDNS.h>
 #include "config.h"
+#include "capi.h"
 
 WebServer webServer(80);
 bool otaWebServerRunning = false;
@@ -164,7 +165,9 @@ static void handleRoot()
 static void handleApiInfo()
 {
   String json = "{";
-  json += "\"version\":\"" FIRMWARE_VERSION "\",";
+  json += "\"version\":\"";
+  json += capiFirmware();  // the same build id CAPI reports
+  json += "\",";
   json += "\"mcu\":\""     MCU_VARIANT     "\",";
   json += "\"date\":\""    __DATE__        "\",";
   json += "\"free_heap\":" + String(ESP.getFreeHeap());

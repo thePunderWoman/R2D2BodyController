@@ -11,7 +11,7 @@
 
 // Milliseconds the Maestro takes to move from one pulse to another at speed.
 // Speed 0 means no limit on the Maestro: the servo jumps, so this returns 0.
-inline uint32_t maestroMoveMs(uint16_t fromPulse, uint16_t toPulse, uint8_t speed) {
+inline uint32_t maestroMoveMs(uint16_t fromPulse, uint16_t toPulse, uint16_t speed) {
   if (speed == 0) return 0;
   const uint32_t distance =
       fromPulse > toPulse ? (uint32_t)(fromPulse - toPulse) : (uint32_t)(toPulse - fromPulse);

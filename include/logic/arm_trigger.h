@@ -18,6 +18,7 @@
 #include <stdint.h>
 
 #include "logic/body_pose.h"
+#include "logic/servo_settings.h"
 
 // One arm's trigger state.
 class ArmTrigger {
@@ -84,6 +85,12 @@ class ArmTriggers {
   // Records a well-formed trigger command. Returns false, changing nothing,
   // for anything else.
   bool handle(const char* name);
+
+  // The arms' ends changed (a CAPI SET or RESET): use these from now on.
+  void setServos(ArmServo top, ArmServo bottom) {
+    top_ = top;
+    bottom_ = bottom;
+  }
 
   // Another command takes both arms back.
   void cancel();

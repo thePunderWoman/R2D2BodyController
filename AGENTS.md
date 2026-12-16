@@ -18,11 +18,12 @@ before changing the hardware, and add to it rather than re-deciding something al
 
 - `src/`, `include/` — firmware (PlatformIO, Arduino on the ESP32-C3). `include/config.h` holds
   the pin assignments; keep them in step with the GPIO table in `PCB/README.md`.
-- `test/` — firmware unit tests (none yet; see Firmware below).
+- `test/` — native firmware unit tests (`test_logic/`, `test_capi/`; see Firmware below).
 - `PCB/` — hardware. `PCB/stackup/` holds the Stackup design (`board.kdl`, `parts.kdl`),
   `PCB/datasheets/` the manufacturer datasheets (fetched with the `pcb-design` skill's
   `datasheet.py`, with source URL and hash in `manifest.json`), `PCB/libraries/` the board's own
   footprints and 3D models, and the KiCad project (`BodyController.*`) lives beside them.
+- `scripts/build_info.py` — pre-build script: the firmware id and build date CAPI reports.
 - `scripts/pcb/` — KiCad Python helpers (`place_v1.py` made the starting layout; don't rerun
   it once routing has started. `stitch_gnd.py` adds GND stitching vias; rerun it after rerouting).
 - `ci/` — the Cargo-locked Stackup CLI (`ci/stackup/`), the PCB sync check and the KiCad
@@ -61,8 +62,7 @@ The electrical design is Stackup KDL, not KiCad schematics (there are none). Har
 
 **Test coverage**
 - All new logic gets unit tests in `test/`, running on a native PlatformIO environment
-  (`pio test -e native`) with no hardware. There is no native environment yet: add one to
-  `platformio.ini` with the first test. Do not add test dependencies that need Arduino or
+  (`pio test -e native`) with no hardware. Do not add test dependencies that need Arduino or
   physical hardware.
 - Keep hardware-touching code (UART, TWAI, Wi-Fi and NVS wrappers) thin; put command parsing,
   sequencing and CAN frame handling in plain, hardware-agnostic code that is compiled and

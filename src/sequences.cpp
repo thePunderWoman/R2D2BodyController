@@ -124,8 +124,8 @@ void Cantina() {
   if (!waitTime(88)) return;
   const int CANTINA_SPEED = 200;        // fast enough to land on the beat
 
-  const int TOP_ARM_HALF   = (TOP_ARM_OPEN    + TOP_ARM_CLOSE)    / 2; // ~1215
-  const int BOTTOM_ARM_HALF = (BOTTOM_ARM_OPEN + BOTTOM_ARM_CLOSE) / 2; // ~1275
+  const int TOP_ARM_HALF    = percentUs(TOP_UTIL_ARM, 50);
+  const int BOTTOM_ARM_HALF = percentUs(BOTTOM_UTIL_ARM, 50);
 
   sendPanelLightCommand("ALLON");
   sendPanelLightCommand("SCHEME CYBERPUNK");
@@ -137,18 +137,18 @@ void Cantina() {
 
   while (millis() < endTime) {
     if (evenOpen) {
-      moveServo(LEFT_DOOR, LEFT_DOOR_OPEN, CANTINA_SPEED);
-      moveServo(DATA_DOOR, DATA_DOOR_CLOSE, CANTINA_SPEED);
-      moveServo(CBI_DOOR, CBI_DOOR_OPEN, CANTINA_SPEED);
-      moveServo(RIGHT_DOOR, RIGHT_DOOR_CLOSE, CANTINA_SPEED);
+      moveServo(LEFT_DOOR, openUs(LEFT_DOOR), CANTINA_SPEED);
+      moveServo(DATA_DOOR, closedUs(DATA_DOOR), CANTINA_SPEED);
+      moveServo(CBI_DOOR, openUs(CBI_DOOR), CANTINA_SPEED);
+      moveServo(RIGHT_DOOR, closedUs(RIGHT_DOOR), CANTINA_SPEED);
       moveServo(TOP_UTIL_ARM, TOP_ARM_HALF, CANTINA_SPEED);
-      moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, CANTINA_SPEED);
+      moveServo(BOTTOM_UTIL_ARM, closedUs(BOTTOM_UTIL_ARM), CANTINA_SPEED);
     } else {
-      moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, CANTINA_SPEED);
-      moveServo(DATA_DOOR, DATA_DOOR_OPEN, CANTINA_SPEED);
-      moveServo(CBI_DOOR, CBI_DOOR_CLOSE, CANTINA_SPEED);
-      moveServo(RIGHT_DOOR, RIGHT_DOOR_OPEN, CANTINA_SPEED);
-      moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, CANTINA_SPEED);
+      moveServo(LEFT_DOOR, closedUs(LEFT_DOOR), CANTINA_SPEED);
+      moveServo(DATA_DOOR, openUs(DATA_DOOR), CANTINA_SPEED);
+      moveServo(CBI_DOOR, closedUs(CBI_DOOR), CANTINA_SPEED);
+      moveServo(RIGHT_DOOR, openUs(RIGHT_DOOR), CANTINA_SPEED);
+      moveServo(TOP_UTIL_ARM, closedUs(TOP_UTIL_ARM), CANTINA_SPEED);
       moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_HALF, CANTINA_SPEED);
     }
     evenOpen = !evenOpen;
@@ -156,12 +156,12 @@ void Cantina() {
   }
 
   // Close everything and clean up
-  moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-  moveServo(DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-  moveServo(CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-  moveServo(RIGHT_DOOR, RIGHT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-  moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED);
-  moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED);
+  moveServo(LEFT_DOOR, closedUs(LEFT_DOOR), DOOR_CLOSE_SPEED);
+  moveServo(DATA_DOOR, closedUs(DATA_DOOR), DOOR_CLOSE_SPEED);
+  moveServo(CBI_DOOR, closedUs(CBI_DOOR), DOOR_CLOSE_SPEED);
+  moveServo(RIGHT_DOOR, closedUs(RIGHT_DOOR), DOOR_CLOSE_SPEED);
+  moveServo(TOP_UTIL_ARM, closedUs(TOP_UTIL_ARM), UTILITYARMSSPEED);
+  moveServo(BOTTOM_UTIL_ARM, closedUs(BOTTOM_UTIL_ARM), UTILITYARMSSPEED);
 
   if (!waitTime(1000)) return;
 
@@ -188,8 +188,8 @@ void overload() {
 
   const uint8_t NUM_PANELS = 6;
   const uint8_t panels[]    = { TOP_UTIL_ARM,      BOTTOM_UTIL_ARM,      LEFT_DOOR,          RIGHT_DOOR,          CBI_DOOR,          DATA_DOOR          };
-  const int panelOpen[]     = { TOP_ARM_OPEN,       BOTTOM_ARM_OPEN,      LEFT_DOOR_OPEN,     RIGHT_DOOR_OPEN,     CBI_DOOR_OPEN,     DATA_DOOR_OPEN     };
-  const int panelClose[]    = { TOP_ARM_CLOSE,      BOTTOM_ARM_CLOSE,     LEFT_DOOR_CLOSE,    RIGHT_DOOR_CLOSE,    CBI_DOOR_CLOSE,    DATA_DOOR_CLOSE    };
+  const int panelOpen[]     = { openUs(TOP_UTIL_ARM),       openUs(BOTTOM_UTIL_ARM),      openUs(LEFT_DOOR),     openUs(RIGHT_DOOR),     openUs(CBI_DOOR),     openUs(DATA_DOOR)     };
+  const int panelClose[]    = { closedUs(TOP_UTIL_ARM),      closedUs(BOTTOM_UTIL_ARM),     closedUs(LEFT_DOOR),    closedUs(RIGHT_DOOR),    closedUs(CBI_DOOR),    closedUs(DATA_DOOR)    };
 
   // Shuffle panel order, then pick 2 or 3 to participate
   uint8_t order[] = { 0, 1, 2, 3, 4, 5 };
@@ -267,9 +267,11 @@ void heart() {
 
   // Heartbeat: thump-thump...thump-thump...thump-thump
   // Door lifts open then snaps closed — the snap IS the thump.
-  // 1780=closed against body, 1200=fully open. Lifts ~halfway open for a visible pulse.
-  #define HEARTBEAT_LIFT_1    1500  // lift before first thump (bigger)
-  #define HEARTBEAT_LIFT_2    1540  // lift before second thump (slightly smaller)
+  // Lifts a little under halfway open for a visible pulse. Percent of the
+  // CBI door's travel, so they follow its calibration (41 % and 35 % were
+  // 1500 and 1540 us at the old fixed 1780 closed / 1100 open).
+  const uint16_t HEARTBEAT_LIFT_1 = percentUs(CBI_DOOR, 41);  // lift before first thump (bigger)
+  const uint16_t HEARTBEAT_LIFT_2 = percentUs(CBI_DOOR, 35);  // lift before second thump (slightly smaller)
   #define HEARTBEAT_SPEED      200  // fast snap for a crisp thump
 
   sendPanelLightCommand("CBION");
@@ -281,13 +283,13 @@ void heart() {
     // lift then snap shut — first thump; flash heart on the snap
     moveServo(CBI_DOOR, HEARTBEAT_LIFT_1, HEARTBEAT_SPEED);
     if (!waitTime(120)) return;
-    moveServo(CBI_DOOR, CBI_DOOR_CLOSE, HEARTBEAT_SPEED);
+    moveServo(CBI_DOOR, closedUs(CBI_DOOR), HEARTBEAT_SPEED);
     if (!waitTime(100)) return;
 
     // lift then snap shut — second thump (softer); flash heart on the snap
     moveServo(CBI_DOOR, HEARTBEAT_LIFT_2, HEARTBEAT_SPEED);
     if (!waitTime(100)) return;
-    moveServo(CBI_DOOR, CBI_DOOR_CLOSE, HEARTBEAT_SPEED);
+    moveServo(CBI_DOOR, closedUs(CBI_DOOR), HEARTBEAT_SPEED);
 
     // pause between heartbeat pairs
     if (!waitTime(700)) return;
@@ -306,15 +308,15 @@ void heart() {
 void Flutter() {
   digitalWrite(STATUS_LED, HIGH);
 
-  const int RIGHT_DOOR_HALF = RIGHT_DOOR_CLOSE + (RIGHT_DOOR_OPEN - RIGHT_DOOR_CLOSE) / 2;
-  const int CBI_DOOR_HALF   = CBI_DOOR_CLOSE   + (CBI_DOOR_OPEN   - CBI_DOOR_CLOSE)   / 2;
-  const int DATA_DOOR_HALF  = DATA_DOOR_CLOSE  + (DATA_DOOR_OPEN  - DATA_DOOR_CLOSE)  / 2;
-  const int LEFT_DOOR_HALF  = LEFT_DOOR_CLOSE  + (LEFT_DOOR_OPEN  - LEFT_DOOR_CLOSE)  / 2;
+  const int RIGHT_DOOR_HALF = percentUs(RIGHT_DOOR, 50);
+  const int CBI_DOOR_HALF   = percentUs(CBI_DOOR, 50);
+  const int DATA_DOOR_HALF  = percentUs(DATA_DOOR, 50);
+  const int LEFT_DOOR_HALF  = percentUs(LEFT_DOOR, 50);
 
   // Right-to-left order across the body: RIGHT, CBI, DATA, LEFT
   const uint8_t doors[]    = { RIGHT_DOOR,           CBI_DOOR,           DATA_DOOR,           LEFT_DOOR           };
   const int doorHalf[]     = { RIGHT_DOOR_HALF,      CBI_DOOR_HALF,      DATA_DOOR_HALF,      LEFT_DOOR_HALF      };
-  const int doorClose[]    = { RIGHT_DOOR_CLOSE,     CBI_DOOR_CLOSE,     DATA_DOOR_CLOSE,     LEFT_DOOR_CLOSE     };
+  const int doorClose[]    = { closedUs(RIGHT_DOOR),     closedUs(CBI_DOOR),     closedUs(DATA_DOOR),     closedUs(LEFT_DOOR)     };
 
   sendPanelLightCommand("ALLON");
 
@@ -362,25 +364,25 @@ void Scream() {
 
     DEBUG_PRINT(F("Loop:"));
     DEBUG_PRINT_LN(i + 1);
-    moveServo(LEFT_DOOR, LEFT_DOOR_OPEN, SCREAM_SPEED);
-    moveServo(DATA_DOOR, DATA_DOOR_OPEN, SCREAM_SPEED);
+    moveServo(LEFT_DOOR, openUs(LEFT_DOOR), SCREAM_SPEED);
+    moveServo(DATA_DOOR, openUs(DATA_DOOR), SCREAM_SPEED);
 
-    moveServo(RIGHT_DOOR, RIGHT_DOOR_CLOSE, SCREAM_SPEED);
-    moveServo(CBI_DOOR, CBI_DOOR_CLOSE, SCREAM_SPEED);
+    moveServo(RIGHT_DOOR, closedUs(RIGHT_DOOR), SCREAM_SPEED);
+    moveServo(CBI_DOOR, closedUs(CBI_DOOR), SCREAM_SPEED);
 
-    moveServo(TOP_UTIL_ARM, 1250, 255);
-    moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, 255);
+    moveServo(TOP_UTIL_ARM, percentUs(TOP_UTIL_ARM, 47), 255);  // a little under half open
+    moveServo(BOTTOM_UTIL_ARM, closedUs(BOTTOM_UTIL_ARM), 255);
 
     if (!waitTime(150)) return;
 
-    moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, SCREAM_SPEED);
-    moveServo(DATA_DOOR, DATA_DOOR_CLOSE, SCREAM_SPEED);
+    moveServo(LEFT_DOOR, closedUs(LEFT_DOOR), SCREAM_SPEED);
+    moveServo(DATA_DOOR, closedUs(DATA_DOOR), SCREAM_SPEED);
 
-    moveServo(RIGHT_DOOR, RIGHT_DOOR_OPEN, SCREAM_SPEED);
-    moveServo(CBI_DOOR, CBI_DOOR_OPEN, SCREAM_SPEED);
+    moveServo(RIGHT_DOOR, openUs(RIGHT_DOOR), SCREAM_SPEED);
+    moveServo(CBI_DOOR, openUs(CBI_DOOR), SCREAM_SPEED);
 
-    moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, 255); // open at moderate speed
-    moveServo(BOTTOM_UTIL_ARM, 1250, 255); // 0=open all the way
+    moveServo(TOP_UTIL_ARM, closedUs(TOP_UTIL_ARM), 255); // open at moderate speed
+    moveServo(BOTTOM_UTIL_ARM, percentUs(BOTTOM_UTIL_ARM, 52), 255);  // a little over half open
 
     if (!waitTime(150)) return;
 
@@ -388,12 +390,12 @@ void Scream() {
 
   DEBUG_PRINT_LN(F("Close everything"));
 
-  moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED);
-  moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED);
-  moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-  moveServo(RIGHT_DOOR, RIGHT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-  moveServo(CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-  moveServo(DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED);
+  moveServo(TOP_UTIL_ARM, closedUs(TOP_UTIL_ARM), UTILITYARMSSPEED);
+  moveServo(BOTTOM_UTIL_ARM, closedUs(BOTTOM_UTIL_ARM), UTILITYARMSSPEED);
+  moveServo(LEFT_DOOR, closedUs(LEFT_DOOR), DOOR_CLOSE_SPEED);
+  moveServo(RIGHT_DOOR, closedUs(RIGHT_DOOR), DOOR_CLOSE_SPEED);
+  moveServo(CBI_DOOR, closedUs(CBI_DOOR), DOOR_CLOSE_SPEED);
+  moveServo(DATA_DOOR, closedUs(DATA_DOOR), DOOR_CLOSE_SPEED);
 
   sendPanelLightCommand("PERSONALITY NORMAL");
   sendPanelLightCommand("ALLOFF");

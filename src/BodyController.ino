@@ -13,6 +13,8 @@
 #include "serial_commands.h"
 #include "web_page.h"
 #include "wcb_mesh.h"
+#include "servo_config.h"
+#include "capi.h"
 
 void setup()
 {
@@ -23,6 +25,9 @@ void setup()
   unsigned long usbWaitStart = millis();
   while (!Serial && millis() - usbWaitStart < 2000) { delay(10); } // give a monitor a moment to attach, but don't hang if unattended
 
+  // A TX buffer, so a long CAPI reply (or any burst) doesn't block the loop
+  // at 9600 baud; set before begin().
+  WCBSerial.setTxBufferSize(1024);
   WCBSerial.begin(WCB_BAUD, SERIAL_8N1, WCB_RX_PIN, WCB_TX_PIN);
   MaestroSerial.begin(MAESTRO_BAUD, SERIAL_8N1, MAESTRO_RX_PIN, MAESTRO_TX_PIN);
 
@@ -35,6 +40,9 @@ void setup()
 
   pinMode(STATUS_LED, OUTPUT); // turn status led off
   digitalWrite(STATUS_LED, LOW);
+
+  loadServoSettings(); // saved CAPI calibration, before the first move
+  capiBegin();
 
   DEBUG_PRINT(F("Activating Servos"));
   resetServos();
@@ -52,6 +60,7 @@ void loop() {
   updateWCBMesh();
   if (otaWebServerRunning) webServer.handleClient();
   releaseIdleServos(); // stops holding a channel under power once its move has settled
+  capiPoll();          // the delayed roll-call reply, and the rest of a long reply
 
   // Cheap digitalRead every loop; the actual Get Errors round-trip only
   // happens (at most once/sec) while the Maestro is actively flagging one,
