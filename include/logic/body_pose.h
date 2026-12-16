@@ -21,18 +21,21 @@ struct DoorFlags {
   bool cbiData = false;
 
   void setAll(bool open);
+  // Recomputes the group flags from the panels': doors when all four doors are
+  // open, cbiData when CBI and data are, utilityArm when both arms are.
+  void syncGroups();
 };
 
 struct ServoTarget {
   uint8_t channel;
   uint16_t pos;
-  uint8_t speed;
+  uint16_t speed;
 };
 
 class BodyOutputs {
  public:
   virtual ~BodyOutputs() {}
-  virtual void moveServo(uint8_t channel, uint16_t pos, uint8_t speed) = 0;
+  virtual void moveServo(uint8_t channel, uint16_t pos, uint16_t speed) = 0;
   virtual void panelLight(const char* cmd) = 0;  // RGB-DPL
   virtual void busCommand(const char* cmd) = 0;  // WCB trunk (periscope)
   virtual void stopSound() = 0;                  // stop the WAV, muse back on
@@ -45,6 +48,24 @@ class BodyOutputs {
 // interrupted wait can't leave them disagreeing with the servos.
 void moveAllPanels(BodyOutputs& out, DoorFlags& flags,
                    const ServoTarget* targets, size_t count, bool open);
+
+// One door or arm as a panel: its channel, its open flag in DoorFlags, the
+// panel lights its BD: command switches (nullptr for none), and the Maestro
+// speeds that command opens and closes it at.
+struct PanelSpec {
+  uint8_t channel;
+  bool DoorFlags::*flag;
+  const char* lightOn;
+  const char* lightOff;
+  uint16_t openSpeed;
+  uint16_t closeSpeed;
+};
+
+// Opens or closes one panel the way its BD: command does: switches its
+// lights, moves the servo to pos at speed, sets its flag and keeps the group
+// flags in step. Doesn't wait, so it suits CAPI MOVE (0 % and 100 %).
+void movePanel(BodyOutputs& out, DoorFlags& flags, const PanelSpec& panel, bool open,
+               uint16_t pos, uint16_t speed);
 
 // Tracks a periscope routine the body started (VADER, DISCO, ALARM), so
 // cleanup homes the periscope only while that routine may still be running.

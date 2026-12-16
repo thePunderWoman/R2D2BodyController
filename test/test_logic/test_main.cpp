@@ -53,7 +53,7 @@ class FakeIO : public RunnerIO {
 
   // Fake commands: CANTINA waits 15 s, SHORT waits 50 ms; each logs when it
   // finishes, so an interrupted one shows no "done".
-  void dispatch(const char* line) override {
+  void dispatch(const char* line, uint8_t) override {
     log.push_back(std::string("run ") + line + " @" + std::to_string(t));
     if (strcmp(line, "BD:CANTINA") == 0 || strcmp(line, ":SE01") == 0) {
       if (runner.wait(15000)) log.push_back(std::string("done ") + line);
@@ -81,7 +81,7 @@ static void assertLog(const std::vector<std::string>& expected, const FakeIO& io
 class FakeOutputs : public BodyOutputs {
  public:
   std::vector<std::string> calls;
-  void moveServo(uint8_t ch, uint16_t pos, uint8_t speed) override {
+  void moveServo(uint8_t ch, uint16_t pos, uint16_t speed) override {
     calls.push_back("servo " + std::to_string(ch) + " " + std::to_string(pos) + " " +
                     std::to_string(speed));
   }
@@ -631,13 +631,13 @@ class TriggerIO : public FakeIO {
     arms.cancel();
     FakeIO::cleanup();
   }
-  void dispatch(const char* line) override {
+  void dispatch(const char* line, uint8_t) override {
     if (strncmp(line, "BD:", 3) == 0 && arms.handle(line + 3)) {
       log.push_back(std::string("trigger ") + line + " @" + std::to_string(t));
       return;
     }
     arms.cancel();
-    FakeIO::dispatch(line);
+    FakeIO::dispatch(line, 0);
   }
   void runUntil(unsigned long until) {
     while (t < until) {

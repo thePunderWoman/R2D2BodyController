@@ -11,9 +11,19 @@
 //                       The line is never held until the old sequence would
 //                       have finished on its own (the 20c809f bug).
 //   - CB/DP, BD:WIFI -> run in place; they never wait, so the sequence goes on.
+//   - CAPI lines     -> RunnerIO::classifyCapi() decides (see logic/capi_link.h):
+//                       MOVE and HOME preempt, other requests run inline, and
+//                       lines for another board or the wrong path are ignored.
 //   - anything else  -> ignored (unknown BD: names, the dome's dome=… lines).
 // BD:STOP is the cleanup itself: it is never dispatched as a command.
+//
+// Lines come from UART0, through the one LineReader, and from other links
+// (the WCB mesh) through RunnerIO::nextLine(). Each carries its origin:
+// 0 for UART0, otherwise the mesh sender's WCB id. Only CAPI lines are taken
+// from other links.
 #pragma once
+
+#include <stdint.h>
 
 #include "logic/line_reader.h"
 
@@ -35,9 +45,24 @@ class RunnerIO {
   virtual unsigned long now() = 0;
   virtual int readByte() = 0;                   // -1 when nothing is waiting
   virtual void idle() = 0;                      // background work while waiting
-  virtual void dispatch(const char* line) = 0;  // run a Preempt or Inline line
+  // Runs a Preempt or Inline line; origin as above.
+  virtual void dispatch(const char* line, uint8_t origin) = 0;
   virtual void estop() = 0;                     // never returns on hardware
   virtual void cleanup() = 0;                   // abortCleanup()
+
+  // A complete line from another link, copied into line (LineReader::kMaxLine
+  // + 1 bytes), or false when none is waiting.
+  virtual bool nextLine(char* line, uint8_t& origin) {
+    (void)line;
+    (void)origin;
+    return false;
+  }
+  // How to treat a CAPI line (one starting "CAPI,").
+  virtual LineAction classifyCapi(const char* line, uint8_t origin) {
+    (void)line;
+    (void)origin;
+    return LineAction::Ignore;
+  }
 };
 
 class CommandRunner {
@@ -59,11 +84,15 @@ class CommandRunner {
   LineReader& reader() { return reader_; }
 
  private:
+  LineAction classify(const char* line, uint8_t origin);
+  bool nextInput(char* line, uint8_t& origin);
+  bool take(const char* line, uint8_t origin, bool waiting);
   void runInterrupting();
 
   RunnerIO& io_;
   bool (*isKnownBd_)(const char* name);
   LineReader reader_;
   char pending_[LineReader::kMaxLine + 1] = {};
+  uint8_t pendingOrigin_ = 0;
   bool hasPending_ = false;
 };

@@ -5,6 +5,7 @@
 #include "estop.h"
 #include "vocalizer.h"
 #include "logic/arm_trigger.h"
+#include "servo_config.h"
 
 DoorFlags doorFlags;
 bool& utilityArmOpen = doorFlags.utilityArm;
@@ -17,37 +18,43 @@ bool& dataDoorOpen = doorFlags.data;
 bool& doorsOpen = doorFlags.doors;
 bool& cbi_dataOpen = doorFlags.cbiData;
 
-const ServoTarget CLOSE_ALL_TARGETS[NBR_SERVOS] = {
-  {TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED3},
-  {BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED3},
-  {LEFT_DOOR, LEFT_DOOR_CLOSE, DOOR_CLOSE_SPEED},
-  {RIGHT_DOOR, RIGHT_DOOR_CLOSE, DOOR_CLOSE_SPEED},
-  {CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED},
-  {DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED},
-};
+// The all-panels moves, built from the live calibration each time, since a
+// CAPI SET can change the ends at any time.
+static ServoTarget targetsBuf[NBR_SERVOS];
 
-const ServoTarget OPEN_ALL_TARGETS[NBR_SERVOS] = {
-  {TOP_UTIL_ARM, TOP_ARM_OPEN, UTILITYARMSSPEED2},
-  {BOTTOM_UTIL_ARM, BOTTOM_ARM_OPEN, UTILITYARMSSPEED2},
-  {LEFT_DOOR, LEFT_DOOR_OPEN, DOOR_OPEN_SPEED},
-  {RIGHT_DOOR, RIGHT_DOOR_OPEN, DOOR_OPEN_SPEED},
-  {CBI_DOOR, CBI_DOOR_OPEN, DOOR_OPEN_SPEED},
-  {DATA_DOOR, DATA_DOOR_OPEN, DOOR_OPEN_SPEED},
-};
+static const ServoTarget* allTargets(bool open, uint16_t armSpeed, uint16_t doorSpeed) {
+  static const uint8_t order[NBR_SERVOS] = {
+    TOP_UTIL_ARM, BOTTOM_UTIL_ARM, LEFT_DOOR, RIGHT_DOOR, CBI_DOOR, DATA_DOOR
+  };
+  for (uint8_t i = 0; i < NBR_SERVOS; i++) {
+    const uint8_t ch = order[i];
+    const bool arm = ch == TOP_UTIL_ARM || ch == BOTTOM_UTIL_ARM;
+    targetsBuf[i] = {ch, open ? openUs(ch) : closedUs(ch), arm ? armSpeed : doorSpeed};
+  }
+  return targetsBuf;
+}
 
-const ServoTarget MARCDUINO_CLOSE_ALL_TARGETS[NBR_SERVOS] = {
-  {TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED},
-  {BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED},
-  {LEFT_DOOR, LEFT_DOOR_CLOSE, DOOR_CLOSE_SPEED},
-  {RIGHT_DOOR, RIGHT_DOOR_CLOSE, DOOR_CLOSE_SPEED},
-  {CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED},
-  {DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED},
+const ServoTarget* closeAllTargets() { return allTargets(false, UTILITYARMSSPEED3, DOOR_CLOSE_SPEED); }
+const ServoTarget* openAllTargets() { return allTargets(true, UTILITYARMSSPEED2, DOOR_OPEN_SPEED); }
+const ServoTarget* marcduinoCloseAllTargets() {
+  return allTargets(false, UTILITYARMSSPEED, DOOR_CLOSE_SPEED);
+}
+
+// Each door and arm as a panel, in Maestro channel order, for CAPI MOVE 0 %
+// and 100 %: the same flag, lights and speeds as its BD: command.
+const PanelSpec PANELS[NBR_SERVOS] = {
+  {LEFT_DOOR, &DoorFlags::left, nullptr, nullptr, DOOR_OPEN_SPEED, DOOR_CLOSE_SPEED},
+  {RIGHT_DOOR, &DoorFlags::right, nullptr, nullptr, DOOR_OPEN_SPEED, DOOR_CLOSE_SPEED},
+  {CBI_DOOR, &DoorFlags::cbi, "CBION", "CBIOFF", DOOR_OPEN_SPEED, DOOR_CLOSE_SPEED},
+  {DATA_DOOR, &DoorFlags::data, "DPON", "DPOFF", DOOR_OPEN_SPEED, DOOR_CLOSE_SPEED},
+  {BOTTOM_UTIL_ARM, &DoorFlags::bottomArm, nullptr, nullptr, UTILITYARMSSPEED, UTILITYARMSSPEED},
+  {TOP_UTIL_ARM, &DoorFlags::topArm, nullptr, nullptr, UTILITYARMSSPEED, UTILITYARMSSPEED},
 };
 
 // Thin adapter from the hardware-free cleanup logic to the real hardware.
 class FirmwareBodyOutputs : public BodyOutputs {
  public:
-  void moveServo(uint8_t channel, uint16_t pos, uint8_t speed) override {
+  void moveServo(uint8_t channel, uint16_t pos, uint16_t speed) override {
     ::moveServo(channel, pos, speed);
   }
   void panelLight(const char* cmd) override { sendPanelLightCommand(cmd); }
@@ -71,9 +78,9 @@ void notePeriscopeRoutine(unsigned long busyMs) {
 
 static_assert(ARM_TRIGGER_SPEED > 0, "ARM_TRIGGER_SPEED 0 would be unlimited speed");
 
-static ArmTriggers armTriggers({TOP_UTIL_ARM, TOP_ARM_CLOSE, TOP_ARM_OPEN},
-                               {BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, BOTTOM_ARM_OPEN},
-                               ARM_TRIGGER_SPEED);
+// The ends come from the live calibration in applyArmTriggers(), not here:
+// this runs before setup() has loaded it.
+static ArmTriggers armTriggers({TOP_UTIL_ARM, 0, 0}, {BOTTOM_UTIL_ARM, 0, 0}, ARM_TRIGGER_SPEED);
 
 // An arm a trigger holds open stays powered; releaseIdleServos() skips it.
 static void syncArmHolds() {
@@ -84,6 +91,8 @@ static void syncArmHolds() {
 bool armTriggerCommand(const char* name) { return armTriggers.handle(name); }
 
 void applyArmTriggers() {
+  armTriggers.setServos({TOP_UTIL_ARM, closedUs(TOP_UTIL_ARM), openUs(TOP_UTIL_ARM)},
+                        {BOTTOM_UTIL_ARM, closedUs(BOTTOM_UTIL_ARM), openUs(BOTTOM_UTIL_ARM)});
   if (armTriggers.apply(bodyOutputs, doorFlags)) syncArmHolds();
 }
 
@@ -95,7 +104,7 @@ void cancelArmTriggers() {
 void stopEverything() {
   DEBUG_PRINT_LN(F("Stop: abort cleanup"));
   cancelArmTriggers();
-  abortCleanup(bodyOutputs, doorFlags, CLOSE_ALL_TARGETS, NBR_SERVOS,
+  abortCleanup(bodyOutputs, doorFlags, closeAllTargets(), NBR_SERVOS,
                periscope, millis());
 }
 
@@ -103,8 +112,12 @@ void stopEverything() {
 // Reset/Close All
 //-----------------------------------------------------
 
+void closeAllPanels() {
+  moveAllPanels(bodyOutputs, doorFlags, closeAllTargets(), NBR_SERVOS, false);
+}
+
 void resetServos() {
-  moveAllPanels(bodyOutputs, doorFlags, CLOSE_ALL_TARGETS, NBR_SERVOS, false);
+  closeAllPanels();
   waitTime(600); // wait on servos
 }
 //-----------------------------------------------------
@@ -120,7 +133,7 @@ void openEverything() {
     resetServos();
 
   } else { //Open everything
-    moveAllPanels(bodyOutputs, doorFlags, OPEN_ALL_TARGETS, NBR_SERVOS, true);
+    moveAllPanels(bodyOutputs, doorFlags, openAllTargets(), NBR_SERVOS, true);
     if (!waitTime(1000)) return; // wait on servos
   }
 
@@ -145,8 +158,8 @@ void UtilityArms() {
     topUtilityArmOpen = false;
     bottomUtilityArmOpen = false;
 
-    moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED);
-    moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED);
+    moveServo(TOP_UTIL_ARM, closedUs(TOP_UTIL_ARM), UTILITYARMSSPEED);
+    moveServo(BOTTOM_UTIL_ARM, closedUs(BOTTOM_UTIL_ARM), UTILITYARMSSPEED);
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -155,7 +168,7 @@ void UtilityArms() {
     utilityArmOpen = true;
     bottomUtilityArmOpen = true;
 
-    moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_OPEN, UTILITYARMSSPEED);
+    moveServo(BOTTOM_UTIL_ARM, openUs(BOTTOM_UTIL_ARM), UTILITYARMSSPEED);
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -164,7 +177,7 @@ void UtilityArms() {
     utilityArmOpen = true;
     topUtilityArmOpen = true;
 
-    moveServo(TOP_UTIL_ARM, TOP_ARM_OPEN, UTILITYARMSSPEED);
+    moveServo(TOP_UTIL_ARM, openUs(TOP_UTIL_ARM), UTILITYARMSSPEED);
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -174,8 +187,8 @@ void UtilityArms() {
     topUtilityArmOpen = true;
     bottomUtilityArmOpen = true;
 
-    moveServo(TOP_UTIL_ARM, TOP_ARM_OPEN, UTILITYARMSSPEED);
-    moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_OPEN, UTILITYARMSSPEED);
+    moveServo(TOP_UTIL_ARM, openUs(TOP_UTIL_ARM), UTILITYARMSSPEED);
+    moveServo(BOTTOM_UTIL_ARM, openUs(BOTTOM_UTIL_ARM), UTILITYARMSSPEED);
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -197,7 +210,7 @@ void TopUtilityArm() {
     utilityArmOpen = false;
 
     // pull arms slightly beyond closed to make sure they're really closed. Will vary on your droid
-    moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED);
+    moveServo(BOTTOM_UTIL_ARM, closedUs(BOTTOM_UTIL_ARM), UTILITYARMSSPEED);
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -206,7 +219,7 @@ void TopUtilityArm() {
     topUtilityArmOpen = false;
 
     // Set Servo position to Close.
-    moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED); // close at moderate speed
+    moveServo(TOP_UTIL_ARM, closedUs(TOP_UTIL_ARM), UTILITYARMSSPEED); // close at moderate speed
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -215,7 +228,7 @@ void TopUtilityArm() {
     topUtilityArmOpen = true;
 
     // Set Servo position to Open.
-    moveServo(TOP_UTIL_ARM, TOP_ARM_OPEN, UTILITYARMSSPEED); // open at moderate speed
+    moveServo(TOP_UTIL_ARM, openUs(TOP_UTIL_ARM), UTILITYARMSSPEED); // open at moderate speed
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -237,7 +250,7 @@ void BottomUtilityArm() {
     utilityArmOpen = false;
 
     // pull arms slightly beyond closed to make sure they're really closed. Will vary on your droid
-    moveServo(TOP_UTIL_ARM, TOP_ARM_CLOSE, UTILITYARMSSPEED);
+    moveServo(TOP_UTIL_ARM, closedUs(TOP_UTIL_ARM), UTILITYARMSSPEED);
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -246,7 +259,7 @@ void BottomUtilityArm() {
     bottomUtilityArmOpen = false;
 
     // Set Servo position to Close.
-    moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_CLOSE, UTILITYARMSSPEED); // close at moderate speed
+    moveServo(BOTTOM_UTIL_ARM, closedUs(BOTTOM_UTIL_ARM), UTILITYARMSSPEED); // close at moderate speed
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -255,7 +268,7 @@ void BottomUtilityArm() {
     bottomUtilityArmOpen = true;
 
     // Set Servo position to Open.
-    moveServo(BOTTOM_UTIL_ARM, BOTTOM_ARM_OPEN, UTILITYARMSSPEED); // open at moderate speed
+    moveServo(BOTTOM_UTIL_ARM, openUs(BOTTOM_UTIL_ARM), UTILITYARMSSPEED); // open at moderate speed
 
     if (!waitTime(1000)) return;  // wait on arm to reach position
 
@@ -287,10 +300,10 @@ void Doors() {
     dataDoorOpen = false;
     cbi_dataOpen = false;
 
-    moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-    moveServo(RIGHT_DOOR, RIGHT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-    moveServo(CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-    moveServo(DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED);
+    moveServo(LEFT_DOOR, closedUs(LEFT_DOOR), DOOR_CLOSE_SPEED);
+    moveServo(RIGHT_DOOR, closedUs(RIGHT_DOOR), DOOR_CLOSE_SPEED);
+    moveServo(CBI_DOOR, closedUs(CBI_DOOR), DOOR_CLOSE_SPEED);
+    moveServo(DATA_DOOR, closedUs(DATA_DOOR), DOOR_CLOSE_SPEED);
 
     sendPanelLightCommand("ALLOFF");
 
@@ -307,10 +320,10 @@ void Doors() {
 
     sendPanelLightCommand("ALLON");
 
-    moveServo(LEFT_DOOR, LEFT_DOOR_OPEN, DOOR_OPEN_SPEED);
-    moveServo(RIGHT_DOOR, RIGHT_DOOR_OPEN, DOOR_OPEN_SPEED);
-    moveServo(CBI_DOOR, CBI_DOOR_OPEN, DOOR_OPEN_SPEED);
-    moveServo(DATA_DOOR, DATA_DOOR_OPEN, DOOR_OPEN_SPEED);
+    moveServo(LEFT_DOOR, openUs(LEFT_DOOR), DOOR_OPEN_SPEED);
+    moveServo(RIGHT_DOOR, openUs(RIGHT_DOOR), DOOR_OPEN_SPEED);
+    moveServo(CBI_DOOR, openUs(CBI_DOOR), DOOR_OPEN_SPEED);
+    moveServo(DATA_DOOR, openUs(DATA_DOOR), DOOR_OPEN_SPEED);
 
     if (!waitTime(1000)) return;
 
@@ -326,13 +339,13 @@ void openLeftDoor() {
   if (leftDoorOpen) {
     DEBUG_PRINT_LN(F("Close Left Door"));
     leftDoorOpen = false;
-    moveServo(LEFT_DOOR, LEFT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
+    moveServo(LEFT_DOOR, closedUs(LEFT_DOOR), DOOR_CLOSE_SPEED);
     if (!waitTime(1000)) return; // wait on door to reach position
 
   } else {
     leftDoorOpen = true;
     DEBUG_PRINT_LN(F("Open Left Door"));
-    moveServo(LEFT_DOOR, LEFT_DOOR_OPEN, DOOR_OPEN_SPEED);
+    moveServo(LEFT_DOOR, openUs(LEFT_DOOR), DOOR_OPEN_SPEED);
     if (!waitTime(1000)) return;
   }
 
@@ -345,13 +358,13 @@ void openRightDoor() {
   if (rightDoorOpen) {
     DEBUG_PRINT_LN(F("Close Right Door"));
     rightDoorOpen = false;
-    moveServo(RIGHT_DOOR, RIGHT_DOOR_CLOSE, DOOR_CLOSE_SPEED);
+    moveServo(RIGHT_DOOR, closedUs(RIGHT_DOOR), DOOR_CLOSE_SPEED);
     if (!waitTime(1000)) return; // wait on door to reach position
 
   } else {
     rightDoorOpen = true;
     DEBUG_PRINT_LN(F("Open Right Door"));
-    moveServo(RIGHT_DOOR, RIGHT_DOOR_OPEN, DOOR_OPEN_SPEED);
+    moveServo(RIGHT_DOOR, openUs(RIGHT_DOOR), DOOR_OPEN_SPEED);
     if (!waitTime(1000)) return;
   }
 
@@ -365,7 +378,7 @@ void openCBIDoor() {
     DEBUG_PRINT_LN(F("Close Charge Bay Door"));
     cbiDoorOpen = false;
     sendPanelLightCommand("CBIOFF");
-    moveServo(CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED);
+    moveServo(CBI_DOOR, closedUs(CBI_DOOR), DOOR_CLOSE_SPEED);
 
     if (!waitTime(1000)) return; // wait on door to reach position
 
@@ -374,7 +387,7 @@ void openCBIDoor() {
     DEBUG_PRINT_LN(F("Open Charge Bay Door"));
 
     sendPanelLightCommand("CBION");
-    moveServo(CBI_DOOR, CBI_DOOR_OPEN, DOOR_OPEN_SPEED);
+    moveServo(CBI_DOOR, openUs(CBI_DOOR), DOOR_OPEN_SPEED);
 
     if (!waitTime(1000)) return;
   }
@@ -389,7 +402,7 @@ void openDataDoor() {
     DEBUG_PRINT_LN(F("Close Data Port Door"));
     dataDoorOpen = false;
     sendPanelLightCommand("DPOFF");
-    moveServo(DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED);
+    moveServo(DATA_DOOR, closedUs(DATA_DOOR), DOOR_CLOSE_SPEED);
 
     if (!waitTime(1000)) return; // wait on door to reach position
 
@@ -398,7 +411,7 @@ void openDataDoor() {
     DEBUG_PRINT_LN(F("Open Data Port Door"));
 
     sendPanelLightCommand("DPON");
-    moveServo(DATA_DOOR, DATA_DOOR_OPEN, DOOR_OPEN_SPEED);
+    moveServo(DATA_DOOR, openUs(DATA_DOOR), DOOR_OPEN_SPEED);
 
     if (!waitTime(1000)) return;
   }
@@ -421,8 +434,8 @@ void openCBI_DataDoor() {
     dataDoorOpen = false;
 
     sendPanelLightCommand("ALLOFF");
-    moveServo(CBI_DOOR, CBI_DOOR_CLOSE, DOOR_CLOSE_SPEED);
-    moveServo(DATA_DOOR, DATA_DOOR_CLOSE, DOOR_CLOSE_SPEED);
+    moveServo(CBI_DOOR, closedUs(CBI_DOOR), DOOR_CLOSE_SPEED);
+    moveServo(DATA_DOOR, closedUs(DATA_DOOR), DOOR_CLOSE_SPEED);
 
     if (!waitTime(1000)) return; // wait on door to reach position
 
@@ -433,8 +446,8 @@ void openCBI_DataDoor() {
     DEBUG_PRINT_LN(F("Open Charge Bay & Data Door"));
 
     sendPanelLightCommand("ALLON");
-    moveServo(CBI_DOOR, CBI_DOOR_OPEN, DOOR_OPEN_SPEED);
-    moveServo(DATA_DOOR, DATA_DOOR_OPEN, DOOR_OPEN_SPEED);
+    moveServo(CBI_DOOR, openUs(CBI_DOOR), DOOR_OPEN_SPEED);
+    moveServo(DATA_DOOR, openUs(DATA_DOOR), DOOR_OPEN_SPEED);
 
     if (!waitTime(1000)) return;
   }

@@ -38,14 +38,23 @@ src/
     command_runner.cpp           line classification + "newest command wins" preemption
     body_pose.cpp                door/arm flags, all-panels moves, abort cleanup
     arm_trigger.cpp              utility-arm trigger (TOPARMPCT/BOTARMPCT/UARMSPCT) state and math
+    servo_settings.cpp           servo calibration table: ends, speed, label, group; NVS blob
+    capi_link.cpp                CAPI paths (UART0 / mesh), roll-call delay, paced replies
+    capi_servos.cpp              CAPI SERVO capability
+    capi_commands.cpp            CAPI CMD capability (the command list)
   web_page.cpp                 Wireless (OTA) firmware update page + WiFi AP/WebServer setup
+  servo_config.cpp             Live servo calibration (defaults from config.h), kept in NVS
+  capi.cpp                     CAPI answerer: wires the logic below to UART0, the mesh and the Maestro
 include/
-  config.h                     Pin assignments, servo positions/speeds, firmware identity (no code)
+  config.h                     Pin assignments, servo defaults/speeds, firmware and CAPI identity (no code)
   bus.h, maestro.h, vocalizer.h, doors.h, sequences.h, estop.h,
   serial_commands.h, web_page.h    One header per src/*.cpp above
   logic/                       Headers for src/logic/
 test/
   test_logic/                  Native unit tests (pio test -e native)
+  test_capi/                   Native tests for CAPI and the servo table
+scripts/
+  build_info.py                Pre-build: the firmware id and date CAPI reports
 lib/
   HumanCyborgRelationsAPI/     HCR Vocalizer audio + emotion API
 ```
@@ -246,11 +255,75 @@ once/second so a persistent error can't flood the console or the shared
 serial line. See `maestroReportErrors()` in `config.h` for the specific
 error bits decoded.
 
+## CAPI (capabilities)
+
+The board answers the PunderWorks [CapabilitiesAPI](https://github.com/PunderWorks/CapabilitiesAPI)
+(`CAPI,...` lines, protocol 1, library pinned at `v0.1.0`), so a controller such as Amidala can
+find it, list and calibrate its servos, and list its commands. The spec is in that repo's `docs/`;
+this section covers what is specific to this board.
+
+- **Id and identity:** board id `BODY`, name, type and description in `config.h`
+  (`CAPI_BOARD_*`). The firmware id is `FIRMWARE_VERSION` plus the git commit
+  (`2.0.0+g3d811a2`), with `.dirty.<n>` added for a build with uncommitted changes, and the
+  build date; `scripts/build_info.py` sets both on each build. The update page shows the same
+  id. `config_rev` starts at a random value at boot.
+- **Capabilities:** `SERVO` (the six doors and arms), `CMD` (`BD:STOP`, `BD:ESTOP`,
+  `BD:WIFI0`/`1`, every `BD:` command in the table, then `:OP00`–`:OP06`, `:CL00`–`:CL06`,
+  `:SE00`, `:SE01`), and the `OTA` and `WIFIAP` flags.
+- **Two paths.** Requests arrive on UART0 (through a WCB) and as WCB mesh unicasts; replies go
+  back the way the request came. A roll call (`WHO?`) is taken from either path, and each nonce
+  is answered once. The path whose copy arrived first becomes the active path, and every other
+  request is taken only from it, so a late copy on the other path (a WCB that copies a mesh
+  broadcast onto its serial port) can't undo a newer write. `BD:WIFI0` takes the mesh down too,
+  so it forgets the mesh as the active path; the next roll call finds the board on UART0.
+- **Limits.** Requests are at most 63 characters on either path. A mesh reply is at most 179.
+  A long reply (`CMD,LIST?` is about 110 lines) goes out a line at a time as the link takes it:
+  every 10 ms on the mesh, and as UART0's 1 KB transmit buffer drains (about 5 s at 9600 baud
+  for the full command list).
+- **Newest command wins.** A well-formed `SERVO,MOVE` or `SERVO,HOME` interrupts a running
+  sequence like a `BD:` command (abort cleanup, then the move). Every other request is answered
+  at once, even mid-sequence.
+
+### Servos
+
+| n | Channel | Label | Group | Marcduino panel | Closed | Open |
+|---|---|---|---|---|---|---|
+| 0 | M0 | Left door | Body/Doors | 3 | 1500 | 2200 |
+| 1 | M1 | Right door | Body/Doors | 4 | 2000 | 1430 |
+| 2 | M2 | CBI door | Body/Doors | 5 | 1780 | 1100 |
+| 3 | M3 | Data panel door | Body/Doors | 6 | 1950 | 950 |
+| 4 | M4 | Bottom utility arm | Body/Arms | 2 | 1800 | 750 |
+| 5 | M5 | Top utility arm | Body/Arms | 1 | 1780 | 650 |
+
+These are the firmware defaults. `legacy_mask` is `1 << panel` for the Marcduino panel number.
+
+- **Calibration lives on the board.** The closed and open ends are the servo's travel limits:
+  `moveServo()` never goes past them, for any command. Every `BD:` command, Marcduino command and
+  sequence reads its positions from the live calibration, and sequences that stop part-way use
+  percentages of the travel (Flutter's half-open doors, Heart's lifts, Scream's arms). So a
+  `SERVO,SET` applies everywhere at once. `SERVO,SAVE` writes the calibration to NVS (loaded at
+  boot); `SERVO,RESET` restores the `config.h` defaults.
+- **Safe range.** `SET CLOSED` / `SET OPEN` take 400–2600 µs; anything else gets `range`. Keep
+  the Maestro's own per-channel limits (Maestro Control Center) as a backstop just outside the
+  calibrated ends: the board can't read or set those.
+- **Moves.** Every door and arm is a panel (flag `P`). `MOVE` to `0%` or `100%` runs its own close
+  or open action, like its `BD:` command: the CBI/DP panel lights, the open flags (so a following
+  toggle closes it) and the `BD:` speeds (doors open at 120 and close at 100, arms at 100). Any
+  other move only moves the servo, at its `speed_ms`, which defaults to the time a `BD:` open
+  takes. A request's `ms` overrides either. `HOME` closes everything (lights off). `RELAX` stops
+  the pulse. A CAPI move takes the arms back from the trigger, like any other command.
+- **Acceleration.** `SET ACCEL` sends Maestro Set Acceleration before each move of that servo.
+  Empty (the default) leaves the Maestro's own setting, or sets 0 (unlimited) if a value was sent
+  since boot.
+- **State.** `idle` once the idle release has stopped the pulse, `moving` until the move should
+  have finished, `held` in between. The position is the last one sent; nothing is read back.
+
 ## Configuration
 
 All tunable parameters are in [src/config.h](src/config.h):
 
-- Servo positions (in microseconds) and Maestro Set Speed values (0–255, same scale as the old VarSpeedServo speeds — see the comment above `moveServo()` for why no conversion was needed)
+- Servo calibration defaults (closed and open ends, in microseconds; the live values are set over CAPI) and Maestro Set Speed values (0–255, same scale as the old VarSpeedServo speeds — see the comment above `moveServo()` for why no conversion was needed)
+- CAPI board id, name, type and description (`CAPI_BOARD_*`)
 - UART0/UART1 pin assignments and baud rates
 - WiFi AP SSID/password for wireless updates, and firmware version/board identity shown on the update page
 - I2C address and peer device addresses (kept for reference/parity with sibling boards on the bus)

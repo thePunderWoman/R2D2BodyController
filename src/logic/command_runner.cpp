@@ -22,24 +22,64 @@ LineAction classifyLine(const char* line, bool (*isKnownBd)(const char* name)) {
   return LineAction::Ignore;
 }
 
-void CommandRunner::poll() {
-  runInterrupting();
+// Every source but UART0 only carries CAPI lines.
+LineAction CommandRunner::classify(const char* line, uint8_t origin) {
+  if (strncmp(line, "CAPI,", 5) == 0) return io_.classifyCapi(line, origin);
+  if (origin != 0) return LineAction::Ignore;
+  return classifyLine(line, isKnownBd_);
+}
 
+// The next complete line, from UART0 first, then from other links.
+bool CommandRunner::nextInput(char* line, uint8_t& origin) {
   int c;
   while ((c = io_.readByte()) >= 0) {
     if (!reader_.feed((char)c)) continue;
-
     // Copy first: the command may wait, which feeds the reader again.
-    char line[LineReader::kMaxLine + 1];
     strcpy(line, reader_.line());
+    origin = 0;
+    return true;
+  }
+  return io_.nextLine(line, origin);
+}
 
-    switch (classifyLine(line, isKnownBd_)) {
-      case LineAction::Estop:   io_.estop(); break;
-      case LineAction::Stop:    io_.cleanup(); break;
-      case LineAction::Preempt:
-      case LineAction::Inline:  io_.dispatch(line); break;
-      case LineAction::Ignore:  break;
-    }
+// Handles one line. While waiting, a line that interrupts is held for
+// runInterrupting(), and false ends the wait.
+bool CommandRunner::take(const char* line, uint8_t origin, bool waiting) {
+  const LineAction action = classify(line, origin);
+  switch (action) {
+    case LineAction::Estop:
+      io_.estop();
+      return false;  // only reached in tests: hardware ESTOP never returns
+    case LineAction::Stop:
+    case LineAction::Preempt:
+      if (waiting) {
+        strcpy(pending_, line);
+        pendingOrigin_ = origin;
+        hasPending_ = true;
+        return false;
+      }
+      if (action == LineAction::Stop) {
+        io_.cleanup();
+      } else {
+        io_.dispatch(line, origin);
+      }
+      return true;
+    case LineAction::Inline:
+      io_.dispatch(line, origin);
+      return true;
+    case LineAction::Ignore:
+      return true;
+  }
+  return true;
+}
+
+void CommandRunner::poll() {
+  runInterrupting();
+
+  char line[LineReader::kMaxLine + 1];
+  uint8_t origin;
+  while (nextInput(line, origin)) {
+    take(line, origin, false);
     runInterrupting();
   }
 }
@@ -50,28 +90,10 @@ bool CommandRunner::wait(unsigned long ms) {
   const unsigned long start = io_.now();
   // 32-bit like millis() on the ESP32, so the subtraction survives its wrap.
   while ((uint32_t)(io_.now() - start) < ms) {
-    int c;
-    while ((c = io_.readByte()) >= 0) {
-      if (!reader_.feed((char)c)) continue;
-
-      char line[LineReader::kMaxLine + 1];
-      strcpy(line, reader_.line());
-
-      switch (classifyLine(line, isKnownBd_)) {
-        case LineAction::Estop:
-          io_.estop();
-          return false;  // only reached in tests: hardware ESTOP never returns
-        case LineAction::Stop:
-        case LineAction::Preempt:
-          strcpy(pending_, line);
-          hasPending_ = true;
-          return false;
-        case LineAction::Inline:
-          io_.dispatch(line);
-          break;
-        case LineAction::Ignore:
-          break;
-      }
+    char line[LineReader::kMaxLine + 1];
+    uint8_t origin;
+    while (nextInput(line, origin)) {
+      if (!take(line, origin, true)) return false;
     }
     io_.idle();
   }
@@ -84,10 +106,11 @@ void CommandRunner::runInterrupting() {
   while (hasPending_) {
     char line[LineReader::kMaxLine + 1];
     strcpy(line, pending_);
+    const uint8_t origin = pendingOrigin_;
     hasPending_ = false;
 
     io_.cleanup();
-    if (classifyLine(line, isKnownBd_) == LineAction::Stop) continue;
-    io_.dispatch(line);
+    if (classify(line, origin) == LineAction::Stop) continue;
+    io_.dispatch(line, origin);
   }
 }

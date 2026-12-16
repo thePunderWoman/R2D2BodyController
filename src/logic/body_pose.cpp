@@ -6,6 +6,21 @@ void DoorFlags::setAll(bool open) {
   doors = cbiData = open;
 }
 
+void DoorFlags::syncGroups() {
+  doors = left && right && cbi && data;
+  cbiData = cbi && data;
+  utilityArm = topArm && bottomArm;
+}
+
+void movePanel(BodyOutputs& out, DoorFlags& flags, const PanelSpec& panel, bool open,
+               uint16_t pos, uint16_t speed) {
+  const char* light = open ? panel.lightOn : panel.lightOff;
+  if (light != nullptr) out.panelLight(light);
+  out.moveServo(panel.channel, pos, speed);
+  flags.*panel.flag = open;
+  flags.syncGroups();
+}
+
 void moveAllPanels(BodyOutputs& out, DoorFlags& flags,
                    const ServoTarget* targets, size_t count, bool open) {
   for (size_t i = 0; i < count; i++) {

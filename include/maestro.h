@@ -7,6 +7,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <capabilities/protocol.h>
 
 extern HardwareSerial MaestroSerial;
 
@@ -15,7 +16,17 @@ extern HardwareSerial MaestroSerial;
 // speed/position bookkeeping moveServo() does.
 void maestroSetTarget(uint8_t channel, uint16_t pulseUs);
 
-void moveServo(uint8_t servoIndex, uint16_t pos, uint8_t speed);
+// Moves a channel at a Maestro speed (0 = no limit). The target is pulled
+// inside the channel's calibrated ends (servo_config.h), and its CAPI
+// acceleration, if any, is sent first.
+void moveServo(uint8_t servoIndex, uint16_t pos, uint16_t speed);
+
+// Stops the pulse on a channel now (Set Target 0): CAPI RELAX.
+void releaseServo(uint8_t servoIndex);
+
+// idle (no pulse), moving (its last move hasn't had time to finish) or held,
+// for CAPI. A position is never read back from the servo.
+capabilities::ServoState servoState(uint8_t servoIndex);
 
 // Called from loop() (and waitTime(), since sequences spend most of their
 // time blocked there); releases any channel whose commanded move should

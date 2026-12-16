@@ -16,9 +16,7 @@ bool ArmTrigger::parsePercent(const char* s, uint8_t& pct) {
 }
 
 uint16_t ArmTrigger::pulseFor(uint8_t pct, uint16_t closePulse, uint16_t openPulse) {
-  if (pct > 100) pct = 100;
-  const int32_t range = (int32_t)openPulse - (int32_t)closePulse;
-  return (uint16_t)((int32_t)closePulse + range * pct / 100);
+  return percentToPulse(pct, closePulse, openPulse);
 }
 
 void ArmTrigger::set(uint8_t pct) {

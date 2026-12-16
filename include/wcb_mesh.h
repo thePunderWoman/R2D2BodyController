@@ -8,6 +8,9 @@
 // or a send fails, so audio/lighting keep working even with WiFi off.
 #pragma once
 
+#include <stddef.h>
+#include <stdint.h>
+
 // Call once from setup(), after startOTAWebServer() -- WCB_Client detects
 // the already-live SoftAP and rides its channel instead of force-moving
 // the radio.
@@ -27,3 +30,19 @@ bool sendHcrViaMesh(const char *line);
 // false if the mesh target isn't reachable (caller should fall back to
 // WCBSerial).
 bool sendPanelCommandViaMesh(const char *cmd);
+
+// CAPI over the mesh (see logic/capi_link.h). Lines longer than these are
+// ignored (requests) or not sent (replies).
+const size_t kMeshCapiLineMax = 63;
+const size_t kMeshCapiReplyMax = 179;
+
+// The next CAPI request line a mesh peer sent, copied into line
+// (kMeshCapiLineMax + 1 bytes) with its sender's WCB id. False if none.
+bool takeMeshCapiLine(char* line, uint8_t& sender);
+
+// True when the mesh is up and can take another reply line: lines of a long
+// reply are spaced out so the ESP-NOW queue isn't flooded.
+bool meshCapiCanSend();
+
+// Sends one CAPI reply line (without terminator) to a mesh peer.
+bool sendMeshCapiLine(uint8_t target, const char* line, size_t size);

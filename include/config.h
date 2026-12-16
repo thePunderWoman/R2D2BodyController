@@ -126,25 +126,6 @@
 #define FLUTTER_STAGGER_MS 120  // delay between each door starting its move, right to left
 #define FLUTTER_HOLD_MS 500     // how long doors hold halfway open before closing wave
 
-//Tweaked Pulse Widths. Usually 1000-2000 or 500-2500. These clamp
-// moveServo() targets in firmware as a software safety net — also set
-// matching per-channel min/max limits on the Maestro itself via Maestro
-// Control Center for a hardware-level backstop.
-#define ARMMINPULSE 600
-#define ARMMAXPULSE 2400
-
-#define RIGHT_DOOR_MINPULSE 650
-#define RIGHT_DOOR_MAXPULSE 2200
-
-#define LEFT_DOOR_MINPULSE 650
-#define LEFT_DOOR_MAXPULSE 2200
-
-#define CBI_DOOR_MINPULSE 650
-#define CBI_DOOR_MAXPULSE 2200
-
-#define DATA_DOOR_MINPULSE 2200
-#define DATA_DOOR_MAXPULSE 650
-
 // How long after a commanded move should finish before its channel gets
 // released (Set Target 0) if nothing re-commands it first. The Maestro
 // holds a channel under power indefinitely once it reaches a target --
@@ -154,20 +135,35 @@
 // time, to allow for the Maestro's own settle/overshoot.
 #define SERVO_RELEASE_MARGIN_MS 300
 
-//Servo Positions
-#define TOP_ARM_OPEN 650
-#define BOTTOM_ARM_OPEN 750
-#define LEFT_DOOR_OPEN 2200
-#define RIGHT_DOOR_OPEN 1430
-#define CBI_DOOR_OPEN 1100
-#define DATA_DOOR_OPEN 950
+// Servo calibration DEFAULTS (us). Each servo's closed and open ends are
+// also its travel limits: moveServo() never goes past them. The live values
+// are in the servo table (servo_config.h): CAPI can change and save them
+// (SERVO,SET then SERVO,SAVE), and SERVO,RESET restores these. Code reads
+// them with closedUs(ch) / openUs(ch) / percentUs(ch, pct), never from here.
+// Also set the Maestro's own per-channel limits (Maestro Control Center) a
+// little outside these, as a hardware backstop.
+#define TOP_ARM_OPEN_DEFAULT 650
+#define BOTTOM_ARM_OPEN_DEFAULT 750
+#define LEFT_DOOR_OPEN_DEFAULT 2200
+#define RIGHT_DOOR_OPEN_DEFAULT 1430
+#define CBI_DOOR_OPEN_DEFAULT 1100
+#define DATA_DOOR_OPEN_DEFAULT 950
 
-#define TOP_ARM_CLOSE 1780
-#define BOTTOM_ARM_CLOSE 1800
-#define LEFT_DOOR_CLOSE 1500
-#define RIGHT_DOOR_CLOSE 2000
-#define CBI_DOOR_CLOSE 1780
-#define DATA_DOOR_CLOSE 1950
+#define TOP_ARM_CLOSE_DEFAULT 1780
+#define BOTTOM_ARM_CLOSE_DEFAULT 1800
+#define LEFT_DOOR_CLOSE_DEFAULT 1500
+#define RIGHT_DOOR_CLOSE_DEFAULT 2000
+#define CBI_DOOR_CLOSE_DEFAULT 1780
+#define DATA_DOOR_CLOSE_DEFAULT 1950
+
+// -------------------------------------------------
+// CAPI (PunderWorks CapabilitiesAPI): how this board reports itself to a
+// controller such as Amidala. See "CAPI" in README.md.
+// -------------------------------------------------
+#define CAPI_BOARD_ID   "BODY"             // 1-6 chars, A-Z0-9; unique on the droid
+#define CAPI_BOARD_NAME "Body Controller"  // 1-24 chars
+#define CAPI_BOARD_TYPE "ESP32-C3"         // 1-16 chars (MCU_VARIANT is too long)
+#define CAPI_DESCRIPTION "R2-D2 body: doors, utility arms, sound and panel lights"
 
 // -------------------------------------------------
 // WCB mesh (ESP-NOW) unicast targets — see wcb_mesh.h/wcb_mesh.cpp. Network

@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include "config.h"
 #include "logic/body_pose.h"
+#include "servo_config.h"
 
 // Which doors and arms are open. Shared with sequences.cpp, which reads and
 // resets these directly (Cantina, Scream, Flutter, overload all move the
@@ -21,10 +22,14 @@ extern bool& dataDoorOpen;
 extern bool& doorsOpen;
 extern bool& cbi_dataOpen;
 
-// Every door and arm, at the positions and speeds each all-panels move uses.
-extern const ServoTarget CLOSE_ALL_TARGETS[NBR_SERVOS];            // resetServos(), abortCleanup()
-extern const ServoTarget OPEN_ALL_TARGETS[NBR_SERVOS];             // OPENALL, :OP00
-extern const ServoTarget MARCDUINO_CLOSE_ALL_TARGETS[NBR_SERVOS];  // :CL00
+// Every door and arm (NBR_SERVOS targets), at the live calibrated ends and
+// the speeds each all-panels move uses. Each call rebuilds the same buffer.
+const ServoTarget* closeAllTargets();           // resetServos(), abortCleanup(), CAPI HOME
+const ServoTarget* openAllTargets();            // OPENALL, :OP00
+const ServoTarget* marcduinoCloseAllTargets();  // :CL00
+
+// Each door and arm as a panel, indexed by Maestro channel (CAPI MOVE).
+extern const PanelSpec PANELS[NBR_SERVOS];
 
 // The real servos, panel lights, periscope bus and vocalizer.
 extern BodyOutputs& bodyOutputs;
@@ -51,6 +56,8 @@ void applyArmTriggers();
 void cancelArmTriggers();
 
 void resetServos();
+// Every door and arm to closed, lights off, flags cleared, without waiting.
+void closeAllPanels();
 void openEverything();
 void UtilityArms();
 void TopUtilityArm();
