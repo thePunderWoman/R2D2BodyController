@@ -263,7 +263,7 @@ error bits decoded.
 ## CAPI (capabilities)
 
 The board answers the PunderWorks [CapabilitiesAPI](https://github.com/PunderWorks/CapabilitiesAPI)
-(`CAPI,...` lines, protocol 1, library pinned at `v0.2.0`), so a controller such as Amidala can
+(`CAPI,...` lines, protocol 1, library pinned at `v0.3.0`), so a controller such as Amidala can
 find it, list and calibrate its servos, and list its commands. The spec is in that repo's `docs/`;
 this section covers what is specific to this board.
 
@@ -272,6 +272,8 @@ this section covers what is specific to this board.
   (`2.0.0+g3d811a2`), with `.dirty.<n>` added for a build with uncommitted changes, and the
   build date; `scripts/build_info.py` sets both on each build. The update page shows the same
   id. `config_rev` starts at a random value at boot.
+- **Command prefix:** discovery declares `BD:` only. `:` (Marcduino) is AstroPixels', and the
+  legacy `CB`/`DP` lines aren't for a controller to pick (`CAPI_COMMAND_PREFIXES` in `config.h`).
 - **Capabilities:** `SERVO` (the six doors and arms), `CMD` (`BD:STOP`, `BD:ESTOP`,
   `BD:WIFI0`/`1`, every `BD:` command in the table, then `:OP00`–`:OP06`, `:CL00`–`:CL06`,
   `:SE00`, `:SE01`), and the `OTA` and `WIFIAP` flags.
