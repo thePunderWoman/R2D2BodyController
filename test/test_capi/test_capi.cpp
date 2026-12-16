@@ -87,6 +87,8 @@ class FakeServoIO : public BodyServoIO {
     return storeOk;
   }
   void takeControl() override { calls.push_back("take control"); }
+  bool latched = false;
+  bool stopped() override { return latched; }
 };
 
 static size_t fakeCount() { return 2; }
@@ -379,6 +381,34 @@ void test_save_failure_is_a_storage_error() {
   TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,SAVE,-,storage\n",
                            joined(b.ask("CAPI,BODY,SERVO,SAVE")).c_str());
   TEST_ASSERT_TRUE(b.board.dirty());
+}
+
+// The ESTOP latch: MOVE and HOME are refused and nothing moves; RELAX, SET
+// and the reads still work.
+void test_estop_refuses_move_and_home() {
+  Body b;
+  b.io.latched = true;
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,MOVE,0,stopped\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVE,0,1500")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,MOVE,1,stopped\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVE,1,100%")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,HOME,-,stopped\n",
+                           joined(b.ask("CAPI,BODY,SERVO,HOME")).c_str());
+  TEST_ASSERT_TRUE(b.out.calls.empty());
+  TEST_ASSERT_TRUE(b.io.calls.empty());  // no closeAll, and the arms aren't taken
+  TEST_ASSERT_FALSE(b.flags.topArm);
+}
+
+void test_estop_still_answers_relax_set_and_reads() {
+  Body b;
+  b.io.latched = true;
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,RELAX,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,RELAX,*")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,SET,0\n",
+                           joined(b.ask("CAPI,BODY,SERVO,SET,0,SPEED,300")).c_str());
+  TEST_ASSERT_EQUAL_UINT32(3, b.ask("CAPI,BODY,SERVO,LIST?").size());
+  TEST_ASSERT_EQUAL_UINT32(1, b.ask("CAPI,*,WHO?,Z9").size());
+  TEST_ASSERT_TRUE(b.out.calls.empty());
 }
 
 // ── CMD capability ───────────────────────────────────────────────────────────
@@ -714,6 +744,8 @@ int main(int, char**) {
   RUN_TEST(test_reset_restores_firmware_defaults);
   RUN_TEST(test_save_stores_what_load_takes_back);
   RUN_TEST(test_save_failure_is_a_storage_error);
+  RUN_TEST(test_estop_refuses_move_and_home);
+  RUN_TEST(test_estop_still_answers_relax_set_and_reads);
   RUN_TEST(test_command_list_order);
   RUN_TEST(test_caps_reports_both_capabilities);
   RUN_TEST(test_roll_call_waits_for_its_delay);

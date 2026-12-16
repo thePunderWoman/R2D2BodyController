@@ -15,8 +15,13 @@ void softReset();
 // a position) and then blocks forever — no other command, sequence, or panel
 // update runs again. The only way out is "BD:RESET", which reboots the board
 // (see softReset above) rather than trying to resume whatever was
-// interrupted. Never returns.
+// interrupted. Never returns. While it waits, CAPI keeps answering (see
+// estopLatched()).
 void performEStop();
+
+// True once ESTOP has latched, until the reboot: CAPI MOVE and HOME are
+// refused with "stopped".
+bool estopLatched();
 
 // Blocking delay used throughout the sequences. While it waits it reads the
 // serial line (through the one CommandRunner): BD:ESTOP stops at once, CB/DP

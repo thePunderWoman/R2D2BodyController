@@ -66,6 +66,7 @@ Result BodyServos::setServo(uint8_t index, const Request& request) {
 }
 
 Result BodyServos::moveServo(uint8_t index, const ServoMove& move) {
+  if (io_.stopped()) return Result::failure(ErrorReason::kStopped);
   io_.takeControl();
   const PanelSpec& panel = specs_[index].panel;
   if (move.percent && (move.percentValue == 0 || move.percentValue == 100)) {
@@ -82,6 +83,7 @@ Result BodyServos::moveServo(uint8_t index, const ServoMove& move) {
 }
 
 Result BodyServos::homeServos() {
+  if (io_.stopped()) return Result::failure(ErrorReason::kStopped);
   io_.takeControl();
   io_.closeAll();
   return Result::success();
