@@ -104,7 +104,8 @@ Three command styles arrive on UART0, all originating from the WCB:
 | `LDOOR` / `RDOOR` | Toggle left/right front doors |
 | `CBIDOOR` / `DATADOOR` | Toggle CBI / Data Panel doors |
 | `CBIDATADOOR` | Toggle CBI and Data Panel doors together |
-| `LEIA` | Play Leia message with full body sequence |
+| `LEIA` | Play the short Leia message |
+| `LEIAFULL` | Play the full Leia message (about 40 s) |
 | `VADER` | Play Imperial March sequence |
 | `ROCKMARCH` | Play rock march audio |
 | `THEME` | Play Star Wars theme sequence |
