@@ -32,7 +32,7 @@ void LeiaFull() {
   disableMuse();
   HCR.StopEmote();
 
-  playLeia();
+  playLeiaFull();
 
   if (!waitTime(40000)) return; // wait 40 seconds
   enableMuse();
