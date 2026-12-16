@@ -258,7 +258,7 @@ error bits decoded.
 ## CAPI (capabilities)
 
 The board answers the PunderWorks [CapabilitiesAPI](https://github.com/PunderWorks/CapabilitiesAPI)
-(`CAPI,...` lines, protocol 1, library pinned at `v0.1.0`), so a controller such as Amidala can
+(`CAPI,...` lines, protocol 1, library pinned at `v0.2.0`), so a controller such as Amidala can
 find it, list and calibrate its servos, and list its commands. The spec is in that repo's `docs/`;
 this section covers what is specific to this board.
 
