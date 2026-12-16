@@ -164,6 +164,10 @@
 #define CAPI_BOARD_NAME "Body Controller"  // 1-24 chars
 #define CAPI_BOARD_TYPE "ESP32-C3"         // 1-16 chars (MCU_VARIANT is too long)
 #define CAPI_DESCRIPTION "R2-D2 body: doors, utility arms, sound and panel lights"
+// The command prefixes discovery reports as this board's (space-separated).
+// Only BD:. ":" (Marcduino) is AstroPixels' and is left to it, and the
+// legacy CB/DP panel-light lines aren't for a controller's command picker.
+#define CAPI_COMMAND_PREFIXES "BD:"
 
 // -------------------------------------------------
 // WCB mesh (ESP-NOW) unicast targets — see wcb_mesh.h/wcb_mesh.cpp. Network

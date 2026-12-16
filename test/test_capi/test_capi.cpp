@@ -96,7 +96,7 @@ static const char* fakeName(size_t i) { return i == 0 ? "LDOOR" : "CANTINA"; }
 static const char* fakeDescription(size_t i) { return i == 0 ? "Toggle the left door" : ""; }
 
 static const BoardDescription kDescription = {
-  "BODY", "Body Controller", "ESP32-C3", "2.0.0+gabc1234", "2026-12-16", "Test body", 0,
+  "BODY", "Body Controller", "ESP32-C3", "2.0.0+gabc1234", "2026-12-16", "Test body", 0, "BD:",
 };
 
 // A Board answering for the two servos and the fake command table.
@@ -440,6 +440,13 @@ void test_caps_reports_both_capabilities() {
   TEST_ASSERT_NOT_NULL(strstr(all.c_str(), "CAPI,BODY,CAPS,CAP,CMD,1,22\n"));
 }
 
+void test_caps_declares_the_bd_prefix_only() {
+  Body b;
+  const std::string all = joined(b.ask("CAPI,BODY,CAPS?"));
+  TEST_ASSERT_NOT_NULL(strstr(all.c_str(), "CAPI,BODY,CAPS,PREFIX,BD:\nCAPI,BODY,CAPS,END\n"));
+  TEST_ASSERT_NULL(strstr(all.c_str(), "PREFIX,:\n"));
+}
+
 // ── Link: paths, the roll call and pacing ────────────────────────────────────
 
 const uint8_t kMesh = 7;  // a mesh sender's WCB id
@@ -748,6 +755,7 @@ int main(int, char**) {
   RUN_TEST(test_estop_still_answers_relax_set_and_reads);
   RUN_TEST(test_command_list_order);
   RUN_TEST(test_caps_reports_both_capabilities);
+  RUN_TEST(test_caps_declares_the_bd_prefix_only);
   RUN_TEST(test_roll_call_waits_for_its_delay);
   RUN_TEST(test_a_roll_call_copy_on_the_other_path_is_ignored);
   RUN_TEST(test_requests_are_taken_only_from_the_active_path);

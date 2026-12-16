@@ -98,6 +98,7 @@ void capiBegin() {
     BUILD_FIRMWARE_DATE,
     CAPI_DESCRIPTION,
     capabilities::kOtaFlag | capabilities::kWifiApFlag,
+    CAPI_COMMAND_PREFIXES,
   };
   static BodyServos servos(servoTable, specs, bodyOutputs, doorFlags, servoIO);
   // config_rev isn't kept across a reboot, so it starts at a random value.
