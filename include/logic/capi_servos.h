@@ -6,7 +6,8 @@
 // A MOVE to 0 % or 100 % of a panel (every door and arm here is one) runs that
 // panel's own close or open action: its lights, flag and BD: speed (see
 // movePanel() in logic/body_pose.h). Any other MOVE only moves the servo, at
-// its speed_ms or the request's ms.
+// its speed_ms or the request's ms. While the ESTOP latch holds, MOVE and HOME
+// get ERR stopped and nothing moves.
 #pragma once
 
 #include <capabilities/board.h>
@@ -33,6 +34,9 @@ class BodyServoIO {
   // A CAPI write takes the servos back from the arm trigger, like any other
   // command does.
   virtual void takeControl() = 0;
+  // True while the board's own stop holds motion (the ESTOP latch). MOVE and
+  // HOME are then refused with `stopped`; RELAX, SET and the reads still work.
+  virtual bool stopped() = 0;
 };
 
 class BodyServos : public capabilities::ServoHandler {

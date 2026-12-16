@@ -230,7 +230,11 @@ linear in between.
 
 `BD:ESTOP` (whether idle or mid-sequence) sets every servo's target to 0,
 which tells the Maestro to stop pulsing those channels entirely — servos go
-limp/unpowered rather than being held in place — then blocks forever. The
+limp/unpowered rather than being held in place — then blocks forever.
+While it blocks, CAPI keeps answering on UART0 and the mesh, so a controller
+still sees the board: `SERVO,MOVE` and `SERVO,HOME` get `ERR ... stopped`,
+while the roll call, `LIST?`, `SET`, `RELAX` and `SAVE` still work. Nothing
+moves. The
 only way out is power-cycling or sending `BD:RESET`, which reboots the board via
 `ESP.restart()`.
 
@@ -281,6 +285,8 @@ this section covers what is specific to this board.
   A long reply (`CMD,LIST?` is about 110 lines) goes out a line at a time as the link takes it:
   every 10 ms on the mesh, and as UART0's 1 KB transmit buffer drains (about 5 s at 9600 baud
   for the full command list).
+- **ESTOP.** While `BD:ESTOP` is latched, `MOVE` and `HOME` are refused with `stopped`; every
+  other request is still answered (see "ESTOP" above).
 - **Newest command wins.** A well-formed `SERVO,MOVE` or `SERVO,HOME` interrupts a running
   sequence like a `BD:` command (abort cleanup, then the move). Every other request is answered
   at once, even mid-sequence.

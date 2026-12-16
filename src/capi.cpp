@@ -6,6 +6,7 @@
 #include "bus.h"
 #include "config.h"
 #include "doors.h"
+#include "estop.h"
 #include "maestro.h"
 #include "serial_commands.h"
 #include "servo_config.h"
@@ -38,6 +39,7 @@ class FirmwareServoIO : public BodyServoIO {
   void closeAll() override { closeAllPanels(); }
   bool store(const uint8_t* blob, size_t size) override { return storeServoSettings(blob, size); }
   void takeControl() override { cancelArmTriggers(); }
+  bool stopped() override { return estopLatched(); }
 };
 
 // UART0 and the WCB mesh, for replies.
