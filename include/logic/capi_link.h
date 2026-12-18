@@ -55,8 +55,8 @@ class CapiLink {
   static bool isCapi(const char* line);
 
   // How the CommandRunner treats a CAPI line from origin: Ignore when it
-  // isn't for this board or came on the wrong path; Preempt for MOVE and
-  // HOME, which interrupt a running sequence like any body command; Inline
+  // isn't for this board or came on the wrong path; Preempt for MOVE, MOVES
+  // and HOME, which interrupt a running sequence like any body command; Inline
   // for the rest (roll call, LIST?, SET, ...), which answer at once.
   LineAction classify(const char* line, uint8_t origin) const;
 

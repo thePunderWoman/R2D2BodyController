@@ -232,7 +232,7 @@ linear in between.
 which tells the Maestro to stop pulsing those channels entirely — servos go
 limp/unpowered rather than being held in place — then blocks forever.
 While it blocks, CAPI keeps answering on UART0 and the mesh, so a controller
-still sees the board: `SERVO,MOVE` and `SERVO,HOME` get `ERR ... stopped`,
+still sees the board: `SERVO,MOVE`, `SERVO,MOVES` and `SERVO,HOME` get `ERR ... stopped`,
 while the roll call, `LIST?`, `SET`, `RELAX` and `SAVE` still work. Nothing
 moves. The
 only way out is power-cycling or sending `BD:RESET`, which reboots the board via
@@ -263,7 +263,7 @@ error bits decoded.
 ## CAPI (capabilities)
 
 The board answers the PunderWorks [CapabilitiesAPI](https://github.com/PunderWorks/CapabilitiesAPI)
-(`CAPI,...` lines, protocol 1, library pinned at `v0.3.0`), so a controller such as Amidala can
+(`CAPI,...` lines, protocol 1, library pinned at `v0.4.0`), so a controller such as Amidala can
 find it, list and calibrate its servos, and list its commands. The spec is in that repo's `docs/`;
 this section covers what is specific to this board.
 
@@ -287,9 +287,9 @@ this section covers what is specific to this board.
   A long reply (`CMD,LIST?` is about 110 lines) goes out a line at a time as the link takes it:
   every 10 ms on the mesh, and as UART0's 1 KB transmit buffer drains (about 5 s at 9600 baud
   for the full command list).
-- **ESTOP.** While `BD:ESTOP` is latched, `MOVE` and `HOME` are refused with `stopped`; every
+- **ESTOP.** While `BD:ESTOP` is latched, `MOVE`, `MOVES` and `HOME` are refused with `stopped`; every
   other request is still answered (see "ESTOP" above).
-- **Newest command wins.** A well-formed `SERVO,MOVE` or `SERVO,HOME` interrupts a running
+- **Newest command wins.** A well-formed `SERVO,MOVE`, `SERVO,MOVES` or `SERVO,HOME` interrupts a running
   sequence like a `BD:` command (abort cleanup, then the move). Every other request is answered
   at once, even mid-sequence.
 
@@ -319,7 +319,10 @@ These are the firmware defaults. `legacy_mask` is `1 << panel` for the Marcduino
   or open action, like its `BD:` command: the CBI/DP panel lights, the open flags (so a following
   toggle closes it) and the `BD:` speeds (doors open at 120 and close at 100, arms at 100). Any
   other move only moves the servo, at its `speed_ms`, which defaults to the time a `BD:` open
-  takes. A request's `ms` overrides either. `HOME` closes everything (lights off). `RELAX` stops
+  takes. A request's `ms` overrides either. `MOVES` dispatches every masked servo in a single pass
+  with one `OK` and one trigger cancel (then updates flags and lights for `0%`/`100%`). Because
+  Pololu Maestro moves are constant-speed linear, non-linear easing tokens are accepted and executed
+  linearly. `HOME` closes everything (lights off). `RELAX` stops
   the pulse. A CAPI move takes the arms back from the trigger, like any other command.
 - **Acceleration.** `SET ACCEL` sends Maestro Set Acceleration before each move of that servo.
   Empty (the default) leaves the Maestro's own setting, or sets 0 (unlimited) if a value was sent

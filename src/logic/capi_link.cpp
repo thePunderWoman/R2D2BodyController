@@ -25,7 +25,9 @@ LineAction CapiLink::classify(const char* line, uint8_t origin) const {
   const RequestStatus status = parse(line, request);
   if (status == RequestStatus::kIgnore || !accepts(request, origin)) return LineAction::Ignore;
   // Only a move that will happen interrupts: a malformed one just gets ERR.
-  if (status == RequestStatus::kOk && (request.verb == Verb::kMove || request.verb == Verb::kHome)) {
+  if (status == RequestStatus::kOk &&
+      (request.verb == Verb::kMove || request.verb == Verb::kMoves ||
+       request.verb == Verb::kHome)) {
     return LineAction::Preempt;
   }
   return LineAction::Inline;

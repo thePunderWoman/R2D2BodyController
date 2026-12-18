@@ -82,6 +82,44 @@ Result BodyServos::moveServo(uint8_t index, const ServoMove& move) {
   return Result::success();
 }
 
+Result BodyServos::moveServos(uint32_t mask, const ServoMove& move) {
+  if (io_.stopped()) return Result::failure(ErrorReason::kStopped);
+  io_.takeControl();
+  const bool panelAction = move.percent && (move.percentValue == 0 || move.percentValue == 100);
+  const bool open = move.percentValue == 100;
+  // Pass 1: dispatch every targeted servo back-to-back for minimal skew.
+  // Pololu Maestro moves are constant-speed linear, so move.easing is executed linearly.
+  for (uint8_t i = 0; i < table_.count(); i++) {
+    if ((mask & (static_cast<uint32_t>(1) << i)) == 0) continue;
+    const PanelSpec& panel = specs_[i].panel;
+    uint16_t us = move.us;
+    if (move.percent) {
+      ServoRecord rec = ServoRecord();
+      rec.closedUs = table_.closedUs(i);
+      rec.openUs = table_.openUs(i);
+      us = capabilities::percentToUs(rec, move.percentValue);
+    }
+    const uint16_t speed =
+        panelAction
+            ? (move.hasMs ? table_.maestroSpeed(i, move.ms)
+                          : (open ? panel.openSpeed : panel.closeSpeed))
+            : (move.hasMs ? table_.maestroSpeed(i, move.ms) : table_.maestroSpeed(i));
+    out_.moveServo(panel.channel, us, speed);
+  }
+  // Pass 2: update panel flags and lights for 0 % / 100 % moves.
+  if (panelAction) {
+    for (uint8_t i = 0; i < table_.count(); i++) {
+      if ((mask & (static_cast<uint32_t>(1) << i)) == 0) continue;
+      const PanelSpec& panel = specs_[i].panel;
+      flags_.*panel.flag = open;
+      const char* light = open ? panel.lightOn : panel.lightOff;
+      if (light != nullptr) out_.panelLight(light);
+    }
+    flags_.syncGroups();
+  }
+  return Result::success();
+}
+
 Result BodyServos::homeServos() {
   if (io_.stopped()) return Result::failure(ErrorReason::kStopped);
   io_.takeControl();
