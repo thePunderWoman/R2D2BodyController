@@ -286,6 +286,96 @@ void test_panel_action_with_ms_uses_that_speed() {
   TEST_ASSERT_TRUE(b.flags.topArm);
 }
 
+void test_moves_100_percent_dispatches_in_one_pass_and_takes_control_once() {
+  Body b;
+  b.flags.data = true;
+  b.flags.bottomArm = true;
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,100%")).c_str());
+  TEST_ASSERT_EQUAL_STRING("take control\n", joined(b.io.calls).c_str());
+  TEST_ASSERT_EQUAL_STRING("servo 2 1100 120\nservo 5 650 100\nlight CBION\n",
+                           joined(b.out.calls).c_str());
+  TEST_ASSERT_TRUE(b.flags.cbi);
+  TEST_ASSERT_TRUE(b.flags.cbiData);
+  TEST_ASSERT_TRUE(b.flags.topArm);
+  TEST_ASSERT_TRUE(b.flags.utilityArm);
+}
+
+void test_moves_0_percent_dispatches_in_one_pass_and_clears_flags() {
+  Body b;
+  b.flags.cbi = b.flags.data = b.flags.cbiData = true;
+  b.flags.topArm = b.flags.bottomArm = b.flags.utilityArm = true;
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,0%")).c_str());
+  TEST_ASSERT_EQUAL_STRING("take control\n", joined(b.io.calls).c_str());
+  TEST_ASSERT_EQUAL_STRING("servo 2 1780 100\nservo 5 1780 100\nlight CBIOFF\n",
+                           joined(b.out.calls).c_str());
+  TEST_ASSERT_FALSE(b.flags.cbi);
+  TEST_ASSERT_FALSE(b.flags.cbiData);
+  TEST_ASSERT_FALSE(b.flags.topArm);
+  TEST_ASSERT_FALSE(b.flags.utilityArm);
+}
+
+void test_moves_100_percent_with_ms_uses_per_servo_speed() {
+  Body b;
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,100%,452")).c_str());
+  TEST_ASSERT_EQUAL_STRING("take control\n", joined(b.io.calls).c_str());
+  // servo 0: 680 us in 452 ms -> 61; servo 1: 1130 us in 452 ms -> 100.
+  TEST_ASSERT_EQUAL_STRING("servo 2 1100 61\nservo 5 650 100\nlight CBION\n",
+                           joined(b.out.calls).c_str());
+}
+
+void test_moves_mixed_polarity_percent() {
+  Body b;
+  b.table.live(0).closedUs = 1500;
+  b.table.live(0).openUs = 2200;  // normal polarity (+700 us)
+  // servo 1 stays inverted (1780 -> 650, -1130 us).
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,25%")).c_str());
+  TEST_ASSERT_EQUAL_STRING("take control\n", joined(b.io.calls).c_str());
+  // servo 0: 1500 + 700*25/100 = 1675 (700 us / 226 ms -> speed 124).
+  // servo 1: 1780 - round(1130*25/100) = 1780 - 283 = 1497 (1130 us / 452 ms -> speed 100).
+  TEST_ASSERT_EQUAL_STRING("servo 2 1675 124\nservo 5 1497 100\n", joined(b.out.calls).c_str());
+  TEST_ASSERT_FALSE(b.flags.cbi);
+  TEST_ASSERT_FALSE(b.flags.topArm);
+}
+
+void test_moves_in_us_and_range_validation_and_subset_mask() {
+  Body b;
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,1500")).c_str());
+  TEST_ASSERT_EQUAL_STRING("take control\n", joined(b.io.calls).c_str());
+  TEST_ASSERT_EQUAL_STRING("servo 2 1500 121\nservo 5 1500 100\n", joined(b.out.calls).c_str());
+
+  b.out.calls.clear();
+  b.io.calls.clear();
+  // 1000 us is valid for servo 1 (650..1780) but outside servo 0 (1100..1780).
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,MOVES,-,range\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,1000")).c_str());
+  TEST_ASSERT_TRUE(b.out.calls.empty());
+  TEST_ASSERT_TRUE(b.io.calls.empty());
+
+  // Subset mask: only servo 1.
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,2,50%")).c_str());
+  TEST_ASSERT_EQUAL_STRING("take control\n", joined(b.io.calls).c_str());
+  TEST_ASSERT_EQUAL_STRING("servo 5 1215 100\n", joined(b.out.calls).c_str());
+}
+
+void test_easing_tokens_are_accepted_linearly() {
+  Body b;
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,50%,,O")).c_str());
+  TEST_ASSERT_EQUAL_STRING("servo 2 1440 121\nservo 5 1215 100\n", joined(b.out.calls).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,50%,500,I")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVES,-\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,50%,500,B")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,OK,MOVE,0\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVE,0,50%,500,IO")).c_str());
+}
+
 void test_arm_open_flag_sets_both_arms_group() {
   DoorFlags flags;
   FakeOutputs out;
@@ -392,10 +482,15 @@ void test_estop_refuses_move_and_home() {
                            joined(b.ask("CAPI,BODY,SERVO,MOVE,0,1500")).c_str());
   TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,MOVE,1,stopped\n",
                            joined(b.ask("CAPI,BODY,SERVO,MOVE,1,100%")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,MOVES,-,stopped\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,50%")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,MOVES,-,stopped\n",
+                           joined(b.ask("CAPI,BODY,SERVO,MOVES,3,100%")).c_str());
   TEST_ASSERT_EQUAL_STRING("CAPI,BODY,SERVO,ERR,HOME,-,stopped\n",
                            joined(b.ask("CAPI,BODY,SERVO,HOME")).c_str());
   TEST_ASSERT_TRUE(b.out.calls.empty());
   TEST_ASSERT_TRUE(b.io.calls.empty());  // no closeAll, and the arms aren't taken
+  TEST_ASSERT_FALSE(b.flags.cbi);
   TEST_ASSERT_FALSE(b.flags.topArm);
 }
 
@@ -547,6 +642,10 @@ void test_a_new_roll_call_can_move_the_active_path() {
 void test_classify() {
   LinkRig r;
   TEST_ASSERT_EQUAL(LineAction::Preempt, r.link.classify("CAPI,BODY,SERVO,HOME", 0));
+  TEST_ASSERT_EQUAL(LineAction::Preempt, r.link.classify("CAPI,BODY,SERVO,MOVES,3,100%", 0));
+  TEST_ASSERT_EQUAL(LineAction::Preempt, r.link.classify("CAPI,BODY,SERVO,MOVES,3,50%,,IO", 0));
+  TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,SERVO,MOVES,0,50%", 0));
+  TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,SERVO,MOVES,3,50%,500,X", 0));
   TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,SERVO,LIST?", 0));
   TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,SERVO,SET,0,SPEED,9", 0));
   TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,*,WHO?,A1", 0));
@@ -741,6 +840,12 @@ int main(int, char**) {
   RUN_TEST(test_move_100_percent_runs_the_panel_open_action);
   RUN_TEST(test_move_0_percent_runs_the_panel_close_action);
   RUN_TEST(test_panel_action_with_ms_uses_that_speed);
+  RUN_TEST(test_moves_100_percent_dispatches_in_one_pass_and_takes_control_once);
+  RUN_TEST(test_moves_0_percent_dispatches_in_one_pass_and_clears_flags);
+  RUN_TEST(test_moves_100_percent_with_ms_uses_per_servo_speed);
+  RUN_TEST(test_moves_mixed_polarity_percent);
+  RUN_TEST(test_moves_in_us_and_range_validation_and_subset_mask);
+  RUN_TEST(test_easing_tokens_are_accepted_linearly);
   RUN_TEST(test_arm_open_flag_sets_both_arms_group);
   RUN_TEST(test_set_changes_the_live_calibration);
   RUN_TEST(test_set_accel_and_back_to_default);

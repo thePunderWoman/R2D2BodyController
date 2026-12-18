@@ -3,11 +3,11 @@
 // firmware supplies what touches the Maestro and storage through
 // BodyServoIO.
 //
-// A MOVE to 0 % or 100 % of a panel (every door and arm here is one) runs that
-// panel's own close or open action: its lights, flag and BD: speed (see
-// movePanel() in logic/body_pose.h). Any other MOVE only moves the servo, at
-// its speed_ms or the request's ms. While the ESTOP latch holds, MOVE and HOME
-// get ERR stopped and nothing moves.
+// A MOVE or MOVES to 0 % or 100 % of a panel (every door and arm here is one)
+// runs that panel's own close or open action: its lights, flag and BD: speed
+// (see movePanel() in logic/body_pose.h). Any other MOVE or MOVES only moves
+// the servo, at its speed_ms or the request's ms. While the ESTOP latch holds,
+// MOVE, MOVES and HOME get ERR stopped and nothing moves.
 #pragma once
 
 #include <capabilities/board.h>
@@ -50,6 +50,7 @@ class BodyServos : public capabilities::ServoHandler {
   void servoRecord(uint8_t index, capabilities::ServoRecord& record) override;
   capabilities::Result setServo(uint8_t index, const capabilities::Request& request) override;
   capabilities::Result moveServo(uint8_t index, const capabilities::ServoMove& move) override;
+  capabilities::Result moveServos(uint32_t mask, const capabilities::ServoMove& move) override;
   capabilities::Result homeServos() override;
   capabilities::Result relaxServos(uint8_t index) override;
   capabilities::Result resetServos(uint8_t index) override;
