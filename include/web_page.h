@@ -14,15 +14,15 @@
 extern WebServer webServer;
 extern bool otaWebServerRunning;
 
-// Route handlers only need registering once; WiFi radio and the server
-// socket are what actually get started/stopped by WIFION/WIFIOFF.
+// Route handlers only need registering once; the SoftAP and HTTP server are
+// started/stopped on demand by CAPI WIFIAP,ON/OFF or BD:WIFI0/1.
 void setupOTARoutes();
 
-// Self-hosted AP (no external router dependency) + mDNS + web server. Call
-// once from setup(), and again any time WiFi is re-enabled after
-// stopOTAWebServer() (see "BD:WIFION" / "BD:WIFIOFF" in doCommand()).
-void startOTAWebServer();
+// Self-hosted AP (no external router dependency) + mDNS + web server. Starts
+// off at boot to cut RF noise. Upgrades WIFI_STA to WIFI_AP_STA on
+// WCB_MESH_CHANNEL when the mesh is running. Returns true if running.
+bool startOTAWebServer();
 
-// Fully powers down the WiFi radio — for cutting RF noise during normal
-// operation. OTA updates are unavailable until "BD:WIFION" brings it back.
+// Stops only the SoftAP and HTTP server, leaving WIFI_STA (and the WCB mesh)
+// running when active.
 void stopOTAWebServer();

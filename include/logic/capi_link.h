@@ -11,8 +11,8 @@
 //   - Every other request is taken only from the active path (from either
 //     before the first roll call). A late copy on the other path would
 //     otherwise undo a newer write.
-//   - pathLost() forgets the active path when its link goes down (Wi-Fi off),
-//     so the next roll call can move it to the other path.
+//   - pathLost() forgets the active path when its link goes down, so the next
+//     roll call can move it to the other path.
 //
 // A reply can be many lines (CMD,LIST? is one per command). They are sent one
 // at a time, as fast as the link takes them (CapiSink::canSend), and rebuilt
@@ -48,8 +48,7 @@ class CapiSink {
 
 class CapiLink {
  public:
-  CapiLink(capabilities::Board& board, const char* boardId, uint8_t capabilities, CapiSink& sink)
-      : board_(board), boardId_(boardId), capabilities_(capabilities), sink_(sink) {}
+  CapiLink(capabilities::Board& board, CapiSink& sink) : board_(board), sink_(sink) {}
 
   // True for a line that starts "CAPI,".
   static bool isCapi(const char* line);
@@ -77,8 +76,6 @@ class CapiLink {
   capabilities::RequestStatus parse(const char* line, capabilities::Request& request) const;
 
   capabilities::Board& board_;
-  const char* boardId_;
-  uint8_t capabilities_;
   CapiSink& sink_;
   CapiPath active_ = CapiPath::kNone;
 

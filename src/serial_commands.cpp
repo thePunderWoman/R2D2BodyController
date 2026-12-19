@@ -240,18 +240,16 @@ void doCommand(const char* cmd) {
     // #APWIFI[0|1] / #PWIFI[0|1] convention used by AstroPixelsPlus and the
     // Periscope, just under our own BD: prefix.
     char suffix = cmd[4];
-    // Wi-Fi off also takes the WCB mesh down: CAPI then answers on UART0.
+    // Stops/starts only the SoftAP; the WCB mesh stays running on WIFI_STA.
     if (suffix == '0') {
       DEBUG_PRINT_LN(F("WiFi off"));
       stopOTAWebServer();
-      capiPathLost(CapiPath::kMesh);
     } else if (suffix == '1') {
       DEBUG_PRINT_LN(F("WiFi on"));
       startOTAWebServer();
     } else if (otaWebServerRunning) {
       DEBUG_PRINT_LN(F("WiFi off"));
       stopOTAWebServer();
-      capiPathLost(CapiPath::kMesh);
     } else {
       DEBUG_PRINT_LN(F("WiFi on"));
       startOTAWebServer();

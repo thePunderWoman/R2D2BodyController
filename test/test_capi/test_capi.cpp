@@ -14,6 +14,7 @@
 #include "logic/capi_commands.h"
 #include "logic/capi_link.h"
 #include "logic/capi_servos.h"
+#include "logic/capi_wifiap.h"
 #include "logic/command_runner.h"
 #include "logic/servo_settings.h"
 
@@ -91,23 +92,49 @@ class FakeServoIO : public BodyServoIO {
   bool stopped() override { return latched; }
 };
 
+class FakeWifiApIO : public BodyWifiApIO {
+ public:
+  bool enabled = false;
+  bool enableOk = true;
+  std::string ip = "192.168.4.1";
+  std::vector<std::string> calls;
+
+  bool isEnabled() const override { return enabled; }
+  bool readIp(char* out, size_t size) const override {
+    if (ip.empty() || ip.size() >= size) return false;
+    strcpy(out, ip.c_str());
+    return true;
+  }
+  bool setEnabled(bool on) override {
+    calls.push_back(on ? "ap on" : "ap off");
+    if (!enableOk) return false;
+    enabled = on;
+    return true;
+  }
+};
+
 static size_t fakeCount() { return 2; }
 static const char* fakeName(size_t i) { return i == 0 ? "LDOOR" : "CANTINA"; }
 static const char* fakeDescription(size_t i) { return i == 0 ? "Toggle the left door" : ""; }
 
 static const BoardDescription kDescription = {
-  "BODY", "Body Controller", "ESP32-C3", "2.0.0+gabc1234", "2026-12-16", "Test body", 0, "BD:",
+  "BODY", "Body Controller", "ESP32-C3", "2.0.0+gabc1234", "2026-12-16",
+  "Test body", capabilities::kOtaFlag, "BD:",
 };
 
-// A Board answering for the two servos and the fake command table.
+// A Board answering for the two servos, fake command table and WIFIAP v2.
 struct Body {
   ServoTable table{kDefaults, 2};
   FakeOutputs out;
   DoorFlags flags;
   FakeServoIO io;
+  FakeWifiApIO wifiApIo;
   BodyServos servos{table, kSpecs, out, flags, io};
   BodyCommands commands{fakeCount, fakeName, fakeDescription};
+  BodyWifiAp wifiAp{"BodyController", wifiApIo};
   Board board{kDescription, &servos, &commands, 100};
+
+  Body() { board.setWifiApHandler(&wifiAp); }
 
   // Every line of the reply to one request.
   std::vector<std::string> ask(const char* line) {
@@ -533,6 +560,63 @@ void test_caps_reports_both_capabilities() {
   const std::string all = joined(b.ask("CAPI,BODY,CAPS?"));
   TEST_ASSERT_NOT_NULL(strstr(all.c_str(), "CAPI,BODY,CAPS,CAP,SERVO,1,2\n"));
   TEST_ASSERT_NOT_NULL(strstr(all.c_str(), "CAPI,BODY,CAPS,CAP,CMD,1,22\n"));
+  TEST_ASSERT_NOT_NULL(strstr(all.c_str(), "CAPI,BODY,CAPS,CAP,WIFIAP,2\n"));
+  TEST_ASSERT_NOT_NULL(strstr(all.c_str(), "CAPI,BODY,CAPS,CAP,OTA,1\n"));
+  TEST_ASSERT_NULL(strstr(all.c_str(), "CAPI,BODY,CAPS,CAP,WIFIAP,1\n"));
+}
+
+// ── WIFIAP v2 capability ─────────────────────────────────────────────────────
+
+void test_wifiap_status_off_by_default_reports_ssid_without_ip() {
+  Body b;
+  TEST_ASSERT_EQUAL_STRING(
+      "CAPI,BODY,WIFIAP,STAT,off,BodyController,\n"
+      "CAPI,BODY,WIFIAP,END\n",
+      joined(b.ask("CAPI,BODY,WIFIAP,STATUS?")).c_str());
+}
+
+void test_wifiap_on_and_off_toggle_without_changing_config_rev() {
+  Body b;
+  const uint16_t rev = b.board.configRev();
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,WIFIAP,OK,ON,-\n",
+                           joined(b.ask("CAPI,BODY,WIFIAP,ON")).c_str());
+  TEST_ASSERT_EQUAL_STRING(
+      "CAPI,BODY,WIFIAP,STAT,on,BodyController,192.168.4.1\n"
+      "CAPI,BODY,WIFIAP,END\n",
+      joined(b.ask("CAPI,BODY,WIFIAP,STATUS?")).c_str());
+  TEST_ASSERT_EQUAL_UINT16(rev, b.board.configRev());
+  TEST_ASSERT_FALSE(b.board.dirty());
+
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,WIFIAP,OK,OFF,-\n",
+                           joined(b.ask("CAPI,BODY,WIFIAP,OFF")).c_str());
+  TEST_ASSERT_EQUAL_STRING(
+      "CAPI,BODY,WIFIAP,STAT,off,BodyController,\n"
+      "CAPI,BODY,WIFIAP,END\n",
+      joined(b.ask("CAPI,BODY,WIFIAP,STATUS?")).c_str());
+  TEST_ASSERT_EQUAL_UINT16(rev, b.board.configRev());
+  TEST_ASSERT_FALSE(b.board.dirty());
+  TEST_ASSERT_EQUAL_STRING("ap on\nap off\n", joined(b.wifiApIo.calls).c_str());
+}
+
+void test_wifiap_on_failure_reports_error() {
+  Body b;
+  b.wifiApIo.enableOk = false;
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,WIFIAP,ERR,ON,-,unknown\n",
+                           joined(b.ask("CAPI,BODY,WIFIAP,ON")).c_str());
+  TEST_ASSERT_FALSE(b.wifiApIo.enabled);
+}
+
+void test_estop_still_answers_wifiap() {
+  Body b;
+  b.io.latched = true;
+  TEST_ASSERT_EQUAL_STRING(
+      "CAPI,BODY,WIFIAP,STAT,off,BodyController,\n"
+      "CAPI,BODY,WIFIAP,END\n",
+      joined(b.ask("CAPI,BODY,WIFIAP,STATUS?")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,WIFIAP,OK,ON,-\n",
+                           joined(b.ask("CAPI,BODY,WIFIAP,ON")).c_str());
+  TEST_ASSERT_EQUAL_STRING("CAPI,BODY,WIFIAP,OK,OFF,-\n",
+                           joined(b.ask("CAPI,BODY,WIFIAP,OFF")).c_str());
 }
 
 void test_caps_declares_the_bd_prefix_only() {
@@ -567,8 +651,7 @@ class FakeSink : public CapiSink {
 struct LinkRig {
   Body b;
   FakeSink sink;
-  CapiLink link{b.board, "BODY", capabilities::kServoCapability | capabilities::kCmdCapability,
-                sink};
+  CapiLink link{b.board, sink};
 };
 
 void test_roll_call_waits_for_its_delay() {
@@ -648,8 +731,12 @@ void test_classify() {
   TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,SERVO,MOVES,3,50%,500,X", 0));
   TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,SERVO,LIST?", 0));
   TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,SERVO,SET,0,SPEED,9", 0));
+  TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,WIFIAP,STATUS?", 0));
+  TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,WIFIAP,ON", 0));
+  TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,BODY,WIFIAP,OFF", 0));
   TEST_ASSERT_EQUAL(LineAction::Inline, r.link.classify("CAPI,*,WHO?,A1", 0));
   TEST_ASSERT_EQUAL(LineAction::Ignore, r.link.classify("CAPI,DOME,SERVO,HOME", 0));
+  TEST_ASSERT_EQUAL(LineAction::Ignore, r.link.classify("CAPI,DOME,WIFIAP,ON", 0));
   TEST_ASSERT_EQUAL(LineAction::Ignore, r.link.classify("BD:CANTINA", 0));
   // A bad checksum: ignored, like a line for another board.
   TEST_ASSERT_EQUAL(LineAction::Ignore, r.link.classify("CAPI,BODY,SERVO,HOME*00", 0));
@@ -687,8 +774,7 @@ class OneLineSink : public FakeSink {
 void test_reply_lines_are_rebuilt_one_at_a_time() {
   Body b;
   OneLineSink sink;
-  CapiLink link(b.board, "BODY", capabilities::kServoCapability | capabilities::kCmdCapability,
-                sink);
+  CapiLink link(b.board, sink);
   link.handle("CAPI,BODY,CMD,LIST?", kSerialOrigin);
   size_t polls = 0;
   while (polls < 100) {
@@ -810,6 +896,17 @@ void test_only_capi_lines_are_taken_from_the_mesh() {
   TEST_ASSERT_TRUE(r.log.empty());
 }
 
+void test_wifiap_works_over_mesh_link() {
+  LinkRig r;
+  r.link.handle("CAPI,BODY,WIFIAP,STATUS?", kMesh);
+  r.link.handle("CAPI,BODY,WIFIAP,ON", kMesh);
+  TEST_ASSERT_EQUAL_STRING(
+      "7: CAPI,BODY,WIFIAP,STAT,off,BodyController,\n"
+      "7: CAPI,BODY,WIFIAP,END\n"
+      "7: CAPI,BODY,WIFIAP,OK,ON,-\n",
+      joined(r.sink.sent).c_str());
+}
+
 void test_a_capi_move_interrupts_a_sequence_and_a_list_does_not() {
   RunnerRig r;
   r.serial = "BD:CANTINA\n";
@@ -860,6 +957,10 @@ int main(int, char**) {
   RUN_TEST(test_estop_still_answers_relax_set_and_reads);
   RUN_TEST(test_command_list_order);
   RUN_TEST(test_caps_reports_both_capabilities);
+  RUN_TEST(test_wifiap_status_off_by_default_reports_ssid_without_ip);
+  RUN_TEST(test_wifiap_on_and_off_toggle_without_changing_config_rev);
+  RUN_TEST(test_wifiap_on_failure_reports_error);
+  RUN_TEST(test_estop_still_answers_wifiap);
   RUN_TEST(test_caps_declares_the_bd_prefix_only);
   RUN_TEST(test_roll_call_waits_for_its_delay);
   RUN_TEST(test_a_roll_call_copy_on_the_other_path_is_ignored);
@@ -876,6 +977,7 @@ int main(int, char**) {
   RUN_TEST(test_losing_the_other_path_keeps_the_active_one);
   RUN_TEST(test_mesh_lines_reach_the_dispatcher_with_their_sender);
   RUN_TEST(test_only_capi_lines_are_taken_from_the_mesh);
+  RUN_TEST(test_wifiap_works_over_mesh_link);
   RUN_TEST(test_a_capi_move_interrupts_a_sequence_and_a_list_does_not);
   return UNITY_END();
 }

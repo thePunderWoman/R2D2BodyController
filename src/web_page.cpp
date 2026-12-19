@@ -1,6 +1,7 @@
 #include "web_page.h"
 #include <Update.h>
 #include <ESPmDNS.h>
+#include <esp_wifi.h>
 #include "config.h"
 #include "capi.h"
 
@@ -218,12 +219,20 @@ void setupOTARoutes()
   webServer.on("/update", HTTP_POST, handleUpdatePost, handleUpdateUpload);
 }
 
-void startOTAWebServer()
+bool startOTAWebServer()
 {
-  if (otaWebServerRunning) return;
+  if (otaWebServerRunning) return true;
 
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(OTA_AP_SSID, OTA_AP_PASSWORD);
+  // softAP() enables AP without tearing down STA/ESP-NOW (WIFI_STA ->
+  // WIFI_AP_STA, or WIFI_OFF -> WIFI_AP if the mesh isn't running).
+  if (!WiFi.softAP(OTA_AP_SSID, OTA_AP_PASSWORD, WCB_MESH_CHANNEL)) {
+    DEBUG_PRINT_LN(F("[WiFi] AP start failed"));
+    return false;
+  }
+  if (WiFi.getMode() == WIFI_AP_STA) {
+    // Avoid modem sleep dropping ESP-NOW heartbeats while serving AP clients.
+    esp_wifi_set_ps(WIFI_PS_NONE);
+  }
   DEBUG_PRINT_LN(F("[WiFi] AP started: " OTA_AP_SSID));
 
   if (MDNS.begin("bodycontroller")) {
@@ -233,6 +242,7 @@ void startOTAWebServer()
 
   webServer.begin();
   otaWebServerRunning = true;
+  return true;
 }
 
 void stopOTAWebServer()
@@ -241,8 +251,11 @@ void stopOTAWebServer()
 
   webServer.stop();
   MDNS.end();
+  // Stops only the SoftAP: WIFI_AP_STA -> WIFI_STA keeps the WCB mesh alive.
   WiFi.softAPdisconnect(true);
-  WiFi.mode(WIFI_OFF);
+  if (WiFi.getMode() == WIFI_STA) {
+    esp_wifi_set_channel(WCB_MESH_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  }
   otaWebServerRunning = false;
   DEBUG_PRINT_LN(F("[WiFi] AP stopped"));
 }

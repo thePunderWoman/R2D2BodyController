@@ -47,8 +47,9 @@
 #define MCU_VARIANT      "ESP32-C3 SuperMini"
 
 // -------------------------------------------------
-// WiFi AP for wireless firmware updates. Connect to this network, then
-// browse to http://bodycontroller.local/ (or the IP shown on boot).
+// WiFi AP for wireless firmware updates. Starts off at boot to cut RF noise;
+// enable via CAPI WIFIAP,ON or BD:WIFI1, connect to this network, and browse
+// to http://bodycontroller.local/ (or the IP reported by WIFIAP,STATUS?).
 // -------------------------------------------------
 #define OTA_AP_SSID     "BodyController"
 #define OTA_AP_PASSWORD "Astromech"   // CHANGE ME before flashing
@@ -174,6 +175,7 @@
 // identity (octets/password/quantity/this board's own device id) lives in
 // wcb_secrets.h, not here — see wcb_secrets.h.example.
 // -------------------------------------------------
+#define WCB_MESH_CHANNEL     1  // Shared ESP-NOW mesh and SoftAP radio channel
 #define WCB_HCR_TARGET_WCB   1  // WCB that owns the HCR board via ?HCR,PORT,Sx:baud (native HCR, firmware 6.1.0+;
                                 // the serial port is configured on the WCB itself, not here)
 #define WCB_PANEL_TARGET_ID  4  // RGB-DPL panel lights' own WCB_Client device id
