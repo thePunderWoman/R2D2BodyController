@@ -47,14 +47,10 @@ void beginWCBMesh() {
   meshCapiLines = xQueueCreate(kMeshCapiQueueDepth, sizeof(MeshCapiLine));
   WCBMesh.onCommand(onMeshCommand);
 
-  // Body Controller's OTA SoftAP (see startOTAWebServer(), called before
-  // this in setup()) is brought up on WiFi's default AP channel (1) and
-  // must be preserved for firmware updates -- WCB_Client detects a live
-  // SoftAP and switches to WIFI_AP_STA instead of taking over the radio, but
-  // only warns (doesn't force) if the mesh channel disagrees with the AP's.
-  // Pin it explicitly so the two are a verified match instead of an
-  // implicit "both happen to default the same way".
-  WCBMesh.setMeshChannel(1);
+  // Pin the mesh channel explicitly so WIFI_STA at boot and the on-demand
+  // OTA SoftAP (startOTAWebServer() in web_page.cpp) always share the same
+  // radio channel.
+  WCBMesh.setMeshChannel(WCB_MESH_CHANNEL);
   if (!WCBMesh.begin()) {
     DEBUG_PRINT_LN(F("WCB mesh: begin() failed -- HCR/panel commands stay on WCBSerial"));
     return;

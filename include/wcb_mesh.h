@@ -11,9 +11,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Call once from setup(), after startOTAWebServer() -- WCB_Client detects
-// the already-live SoftAP and rides its channel instead of force-moving
-// the radio.
+// Call once from setup(). Brings up WIFI_STA on WCB_MESH_CHANNEL; when the
+// OTA SoftAP is later enabled on demand, it upgrades to WIFI_AP_STA on the
+// same channel so the mesh keeps running.
 void beginWCBMesh();
 
 // Call every loop() iteration -- required by WCB_Client's own contract.

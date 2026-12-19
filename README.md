@@ -93,7 +93,7 @@ Three command styles arrive on UART0, all originating from the WCB:
 |---|---|
 | `ESTOP` | Release every servo (goes limp/unpowered) and block forever (see below) |
 | `STOP` | Stop whatever the body is doing: interrupt a running sequence, stop the sound, close every door and arm, put the panel lights back to normal (see "Newest command wins" below) |
-| `WIFI` / `WIFI0` / `WIFI1` | Toggle / disable / enable the WiFi AP + OTA update server — starts on at boot, turn off to cut RF noise during a show. Matches the `#APWIFI[0\|1]` / `#PWIFI[0\|1]` convention on AstroPixelsPlus and the Periscope |
+| `WIFI` / `WIFI0` / `WIFI1` | Toggle / disable / enable the WiFi AP + OTA update server — starts **off** at boot to cut RF noise; turn it on via `BD:WIFI1` or CAPI `WIFIAP,ON` when updating firmware. Stopping the AP leaves the WCB mesh running. Matches the `#APWIFI[0\|1]` / `#PWIFI[0\|1]` convention on AstroPixelsPlus and the Periscope |
 | `RESET` | Close all doors/arms, reset vocalizer |
 | `MRESET` | Hard-reset just the Maestro's own microcontroller (RST line) — for when it's stopped responding to serial entirely and a normal `RESET` can't reach it |
 | `OPENALL` | Open all doors and utility arms |
@@ -263,7 +263,7 @@ error bits decoded.
 ## CAPI (capabilities)
 
 The board answers the PunderWorks [CapabilitiesAPI](https://github.com/PunderWorks/CapabilitiesAPI)
-(`CAPI,...` lines, protocol 1, library pinned at `v0.4.0`), so a controller such as Amidala can
+(`CAPI,...` lines, protocol 1, library pinned at `v0.5.0`), so a controller such as Amidala can
 find it, list and calibrate its servos, and list its commands. The spec is in that repo's `docs/`;
 this section covers what is specific to this board.
 
@@ -276,13 +276,14 @@ this section covers what is specific to this board.
   legacy `CB`/`DP` lines aren't for a controller to pick (`CAPI_COMMAND_PREFIXES` in `config.h`).
 - **Capabilities:** `SERVO` (the six doors and arms), `CMD` (`BD:STOP`, `BD:ESTOP`,
   `BD:WIFI0`/`1`, every `BD:` command in the table, then `:OP00`–`:OP06`, `:CL00`–`:CL06`,
-  `:SE00`, `:SE01`), and the `OTA` and `WIFIAP` flags.
+  `:SE00`, `:SE01`), `WIFIAP` v2 (`STATUS?`, `ON`, `OFF` for the OTA SoftAP — starts off at boot,
+  runtime-only, coexists with the WCB ESP-NOW mesh on channel 1 without dropping the mesh on `OFF`),
+  and the `OTA` flag.
 - **Two paths.** Requests arrive on UART0 (through a WCB) and as WCB mesh unicasts; replies go
   back the way the request came. A roll call (`WHO?`) is taken from either path, and each nonce
   is answered once. The path whose copy arrived first becomes the active path, and every other
   request is taken only from it, so a late copy on the other path (a WCB that copies a mesh
-  broadcast onto its serial port) can't undo a newer write. `BD:WIFI0` takes the mesh down too,
-  so it forgets the mesh as the active path; the next roll call finds the board on UART0.
+  broadcast onto its serial port) can't undo a newer write.
 - **Limits.** Requests are at most 63 characters on either path. A mesh reply is at most 179.
   A long reply (`CMD,LIST?` is about 110 lines) goes out a line at a time as the link takes it:
   every 10 ms on the mesh, and as UART0's 1 KB transmit buffer drains (about 5 s at 9600 baud

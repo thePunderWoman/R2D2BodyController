@@ -10,7 +10,7 @@ using capabilities::Verb;
 bool CapiLink::isCapi(const char* line) { return strncmp(line, "CAPI,", 5) == 0; }
 
 RequestStatus CapiLink::parse(const char* line, Request& request) const {
-  return capabilities::parseRequest(line, strlen(line), boardId_, capabilities_, request);
+  return board_.parse(line, strlen(line), request);
 }
 
 // A parse error sets verbName but not verb, so the roll call is found by name.

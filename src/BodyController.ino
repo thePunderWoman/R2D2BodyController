@@ -47,10 +47,8 @@ void setup()
   DEBUG_PRINT(F("Activating Servos"));
   resetServos();
 
-  setupOTARoutes(); // registers / , /api/info, /update — see web_page.h
-  startOTAWebServer(); // WiFi AP + mDNS + web server; "BD:WIFIOFF" tears this back down
-
-  beginWCBMesh(); // after the OTA AP is up so ESP-NOW can ride its channel
+  setupOTARoutes(); // registers / , /api/info, /update — AP starts off at boot (see web_page.h)
+  beginWCBMesh();   // WIFI_STA on WCB_MESH_CHANNEL; CAPI WIFIAP,ON or BD:WIFI1 adds the SoftAP
 
   DEBUG_PRINT_LN(F("Setup Complete"));
 }

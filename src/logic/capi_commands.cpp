@@ -16,8 +16,8 @@ struct Fixed {
 const Fixed kBefore[] = {
   {"BD:STOP", "Stop whatever the body is doing: sequence, sound, lights; close every door and arm"},
   {"BD:ESTOP", "Emergency stop: every servo goes limp until BD:RESET or a power cycle"},
-  {"BD:WIFI0", "Wi-Fi off: the update page and the WCB mesh"},
-  {"BD:WIFI1", "Wi-Fi on: the update page"},
+  {"BD:WIFI0", "Wi-Fi AP off: stop the update page"},
+  {"BD:WIFI1", "Wi-Fi AP on: start the update page"},
 };
 const size_t kBeforeCount = sizeof(kBefore) / sizeof(kBefore[0]);
 
